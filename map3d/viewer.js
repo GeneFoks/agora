@@ -10,7 +10,7 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/+esm';
 import { MapControls } from 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/controls/MapControls.js/+esm';
 import { makeGround } from '/map3d/ground.js';
 
-import { FX, POLY_LOCAL as POLY, span, toScene, fromScene, LOT2D, insideLot, clipX, defaultFence } from '/map3d/geo.js';
+import { FX, POLY_LOCAL as POLY, span, toScene, fromScene, LOT2D, insideLot, clipX, defaultFence, sunAt, GRID_TO_TRUE } from '/map3d/geo.js';
 export { toScene, fromScene };
 
 function shapeGeo(pts2d, y) {
@@ -77,6 +77,37 @@ function dashed(points, on, off, closed) {
 }
 
 // ─── Примитивы объектов ─────────────────────────────────────────────────────
+const STONE = '#9a8670';
+// Каменная «шероховатость» без трещин: смещение зависит только от координат вершины,
+// поэтому совпадающие вершины соседних граней сдвигаются одинаково
+function roughen(geo, amount, lift) {
+  const p = geo.attributes.position;
+  const h = (x, y, z, k) => { const s = Math.sin(Math.round(x * 100) * 12.9898 + Math.round(y * 100) * 4.1414 + Math.round(z * 100) * 78.233 + k) * 43758.5453; return s - Math.floor(s) - 0.5; };
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    p.setXYZ(i, x + h(x, y, z, 1) * amount, y > 0.2 ? y * (1 + h(x, y, z, 2) * lift) : y, z + h(x, y, z, 3) * amount);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+// Сектор кольца (углы — компасные в осях объекта: 0 = север объекта, 90 = восток), высота height
+function sectorGeo(r0, r1, a0, a1, height) {
+  const s = new THREE.Shape(), n = Math.max(6, Math.round(Math.abs(a1 - a0) / 5));
+  const P = (rr, a) => [rr * Math.sin(a * Math.PI / 180), rr * Math.cos(a * Math.PI / 180)];
+  for (let i = 0; i <= n; i++) { const [x, y] = P(r1, a0 + (a1 - a0) * i / n); if (i) s.lineTo(x, y); else s.moveTo(x, y); }
+  if (r0 > 0.01) for (let i = n; i >= 0; i--) { const [x, y] = P(r0, a0 + (a1 - a0) * i / n); s.lineTo(x, y); }
+  else s.lineTo(0, 0);
+  s.closePath();
+  const geo = new THREE.ExtrudeGeometry(s, { depth: height, bevelEnabled: false, curveSegments: 1 });
+  geo.rotateX(-Math.PI / 2);   // форма лежит на земле, «север формы» = −Z, высота вверх
+  return geo;
+}
+// Размеры амфитеатра от внешнего радиуса R (нужны и для формы, и для столкновений)
+export function amphDims(R) {
+  const Ra = R * 0.43;
+  return { R, Ra, rock: [-80, 80], seats: [[80, 164], [196, 280]], wallR0: Ra + 6, mesaZ: -0.72 * R, mesaR: 0.42 * R };
+}
+
 function rng(seed) { let s = 0; for (const c of seed) s = (s * 31 + c.charCodeAt(0)) >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
 
 function gableRoof(w, l, h) {
@@ -204,15 +235,34 @@ function buildShape(o, mat, edgeMat) {
       add(new THREE.BoxGeometry(0.4, 0.3, 0.3), null, h, { noEdge: true });
       break;
     }
+    case 'amphitheater': {
+      // Круглая площадь для выступлений: арена, сцена, полукруг трибун со входом с юга,
+      // скала-стена с севера (в осях объекта) и каменный козырёк над задней половиной круга.
+      const D = amphDims(Number(o.r) || 15), H = Number(o.h) || 12, R = D.R, Ra = D.Ra;
+      const floor = new THREE.CircleGeometry(R * 0.995, 64); floor.rotateX(-Math.PI / 2);
+      add(floor, null, 0.03, { noEdge: true });                                        // площадь
+      add(sectorGeo(2.2, Ra, -75, 75, 0.6), null, 0);                                   // сцена
+      for (const [a0, a1] of D.seats) {
+        for (let k = 0; k < 4; k++) add(sectorGeo(Ra + k * 1.5, Ra + (k + 1) * 1.5, a0, a1, 0.45 * (k + 1)), null, 0);   // трибуны
+        add(roughen(sectorGeo(D.wallR0, R, a0, a1, 3.0), 0.35, 0.12), null, 0, { noEdge: true });                        // внешняя стена
+      }
+      add(roughen(sectorGeo(Ra, R * 1.05, D.rock[0], D.rock[1], H), 0.7, 0.14), null, 0, { noEdge: true });             // скала
+      const mesa = roughen(new THREE.CylinderGeometry(D.mesaR * 0.86, D.mesaR, H * 1.3, 9, 5), 0.9, 0);
+      add(mesa, null, H * 0.65, { z: D.mesaZ, noEdge: true });                                                          // вершина горы
+      add(roughen(sectorGeo(0, Ra + 1.2, -100, 100, 0.8), 0.25, 0), null, H * 0.45, { noEdge: true });                  // козырёк
+      g.userData.amph = D;
+      break;
+    }
     default: add(new THREE.BoxGeometry(w, h, l), null, h / 2);
   }
+  g.traverse((m) => { if (m.isMesh) { m.castShadow = true; if (o.shape === 'amphitheater') m.receiveShadow = true; } });
   return g;
 }
 
 // Материал по статусу: planned — «призрак» с контуром; in_progress — каркас;
 // done — сплошной цвет категории.
 function materialsFor(o) {
-  const color = new THREE.Color(CAT[o.category] || '#cccccc');
+  const color = new THREE.Color(o.shape === 'amphitheater' ? STONE : (CAT[o.category] || '#cccccc'));
   if (o.status === 'done') return { mat: new THREE.MeshStandardMaterial({ color, roughness: 0.85 }), edge: null };
   if (o.status === 'in_progress') {
     return { mat: new THREE.MeshStandardMaterial({ color, roughness: 0.9, wireframe: true }),
@@ -229,6 +279,8 @@ export function createScene(container, data, opts = {}) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.shadowMap.enabled = true;            // тени считаются только в режиме «Солнце»
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   container.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
@@ -253,6 +305,7 @@ export function createScene(container, data, opts = {}) {
   // Земля — сменный модуль (сейчас плоская; потом карта высот)
   const ground = makeGround(THREE, { lot: LOT2D, shapeGeo, fx: FX, renderer });
   layers.context.add(ground.object);
+  ground.object.traverse((m) => { if (m.isMesh) m.receiveShadow = true; });
 
   // Зоны — полосы по d, обрезанные контуром
   const zoneLabels = [];
@@ -483,6 +536,82 @@ export function createScene(container, data, opts = {}) {
   setNight(false);
   applyFilters();
 
+  // ─── Солнце: настоящее положение над участком и тени ─────────────────────
+  const sunStudy = { on: false, day: 'summer', minutes: 8 * 60 };
+  const DAY_SUN_POS = sun.position.clone();
+  sun.shadow.mapSize.set(2048, 2048);
+  Object.assign(sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, near: 1, far: 900 });
+  sun.shadow.camera.updateProjectionMatrix();
+  sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04;
+  scene.add(sun.target);
+  // Направление на солнце в сцене (с поправкой сетки межевания на истинный север)
+  function sunDir(az, alt) {
+    const ag = (az - GRID_TO_TRUE) * Math.PI / 180, e = alt * Math.PI / 180;
+    return new THREE.Vector3(Math.sin(ag) * Math.cos(e), Math.sin(e), -Math.cos(ag) * Math.cos(e));
+  }
+  function amphGroup() { for (const g of objectItems.values()) if (g.userData.obj.shape === 'amphitheater') return g; return null; }
+  const rc = new THREE.Raycaster();
+  // Какая доля круга арены в тени, если солнце в направлении dir
+  function arenaShade(dir) {
+    const a = amphGroup(); if (!a) return null;
+    a.updateMatrixWorld(true);
+    const D = amphDims(Number(a.userData.obj.r) || 15), meshes = [], p = new THREE.Vector3();
+    a.traverse((m) => { if (m.isMesh) meshes.push(m); });
+    let n = 0, sh = 0;
+    for (let x = -D.Ra; x <= D.Ra; x += 1) for (let z = -D.Ra; z <= D.Ra; z += 1) {
+      if (x * x + z * z > D.Ra * D.Ra) continue;
+      p.set(x, 0.7, z).applyMatrix4(a.matrixWorld);
+      rc.set(p, dir); rc.far = 300;
+      n++; if (rc.intersectObjects(meshes, false).length) sh++;
+    }
+    return n ? sh / n : null;
+  }
+  function applySun() {
+    const s = sunAt(sunStudy.day, sunStudy.minutes), dir = sunDir(s.az, s.alt), up = s.alt > 0;
+    const a = amphGroup(), c = a ? a.position.clone() : CENTER.clone();
+    sun.target.position.copy(c); sun.target.updateMatrixWorld();
+    sun.position.copy(c).addScaledVector(dir, 400);
+    sun.castShadow = up;
+    sun.intensity = up ? 2.6 * Math.min(1, 0.3 + s.alt / 25) : 0;
+    hemi.intensity = up ? 0.6 : 0.25;
+    scene.background = new THREE.Color(up ? '#cfe0ea' : '#3a4560');
+    request();
+    return { az: s.az, alt: s.alt, shade: up ? arenaShade(dir) : 1 };
+  }
+  // На время изучения тени амфитеатр — сплошной камень (призрак плохо читается)
+  const SOLID_STONE = new THREE.MeshStandardMaterial({ color: STONE, roughness: 0.95, flatShading: true });
+  function stoneMode(on) {
+    const a = amphGroup(); if (!a) return;
+    a.traverse((m) => {
+      if (m.isMesh) { if (!m.userData.ghostMat) m.userData.ghostMat = m.material; m.material = on ? SOLID_STONE : m.userData.ghostMat; }
+      else if (m.isLineSegments) m.visible = !on;
+    });
+  }
+  function setSunStudy(o2) {
+    Object.assign(sunStudy, o2);
+    stoneMode(sunStudy.on);
+    if (!sunStudy.on) {
+      sun.castShadow = false; sun.position.copy(DAY_SUN_POS); sun.target.position.set(0, 0, 0); sun.target.updateMatrixWorld();
+      setNight(state.night); return null;
+    }
+    return applySun();
+  }
+  // Сводка за день: средняя доля тени на арене, в жаркие часы (11–17) и когда в тени больше половины круга
+  function amphDayStats(day = 'summer') {
+    if (!amphGroup()) return null;
+    let sum = 0, cnt = 0, hot = 0, hotN = 0, open = null;
+    const spans = [];
+    for (let m = 4 * 60; m <= 22 * 60; m += 10) {
+      const s = sunAt(day, m);
+      if (s.alt <= 0) { if (open != null) { spans.push([open, m]); open = null; } continue; }
+      const f = arenaShade(sunDir(s.az, s.alt)); sum += f; cnt++;
+      if (m >= 11 * 60 && m <= 17 * 60) { hot += f; hotN++; }
+      if (f >= 0.5) { if (open == null) open = m; } else if (open != null) { spans.push([open, m]); open = null; }
+    }
+    if (open != null) spans.push([open, 22 * 60]);
+    return { avg: cnt ? sum / cnt : 0, hot: hotN ? hot / hotN : 0, spans };
+  }
+
   // ─── Выделение ─────────────────────────────────────────────────────────────
   const sel = new THREE.Mesh(new THREE.RingGeometry(1, 1.25, 48), new THREE.MeshBasicMaterial({ color: '#ff8a3d', transparent: true, opacity: 0.95, depthWrite: false }));
   sel.rotation.x = -Math.PI / 2; sel.visible = false; scene.add(sel);
@@ -577,6 +706,7 @@ export function createScene(container, data, opts = {}) {
   const obstacles = [];
   for (const o of data.objects) {
     const g = objectItems.get(o.id), h = Number(o.h) || 0, w = Number(o.w) || 0, l = Number(o.l) || 0, r = Number(o.r) || 0;
+    if (o.shape === 'amphitheater') { obstacles.push({ g, amph: amphDims(r || 15) }); continue; }
     if (o.shape === 'gate') {
       const opening = l * 0.6, q = (l - opening) / 4;
       for (const s of [-1, 1]) obstacles.push({ g, hw: Math.max(w, 1.2) / 2, hl: q, ox: 0, oz: s * (opening / 2 + q) });
@@ -598,6 +728,17 @@ export function createScene(container, data, opts = {}) {
     for (const ob of obstacles) {
       if (!ob.g.visible) continue;
       const lx = X - ob.g.position.x, lz = Z - ob.g.position.z;
+      if (ob.amph) {
+        // В амфитеатр входят через проём с юга; скала, вершина горы и внешняя стена — препятствия
+        const D = ob.amph, a = ob.g.rotation.y, c = Math.cos(a), s = Math.sin(a);
+        const x2 = c * lx - s * lz, z2 = s * lx + c * lz, dist = Math.hypot(x2, z2);
+        if (dist > D.R * 1.06 + R && Math.hypot(x2, z2 - D.mesaZ) > D.mesaR + R) continue;
+        if (Math.hypot(x2, z2 - D.mesaZ) < D.mesaR + R) return true;
+        const phi = Math.atan2(x2, -z2) * 180 / Math.PI, p360 = (phi + 360) % 360;
+        if (Math.abs(phi) <= 80 && dist > D.Ra - R) return true;
+        if (D.seats.some(([a0, a1]) => p360 >= a0 && p360 <= a1) && dist > D.wallR0 - R && dist < D.R + R) return true;
+        continue;
+      }
       if (ob.r != null) { if (Math.hypot(lx, lz) < ob.r + R) return true; continue; }
       const a = ob.g.rotation.y, c = Math.cos(a), s = Math.sin(a);
       const x2 = c * lx - s * lz, z2 = s * lx + c * lz;
@@ -760,7 +901,7 @@ export function createScene(container, data, opts = {}) {
   return {
     THREE, renderer, scene, camera, controls, state, objectItems,
     setView, flyTo, focusObject, select, pick, applyFilters, setNight, request, setLabelTexts,
-    selectCell, enterWalk, exitWalk, walkTo, walkToPoint, setJoy, faceNorth, canStand: (X, Z) => !blocked(X, Z), get walking() { return walk.on || !controls.enabled; },
+    selectCell, setSunStudy, amphDayStats, sunDir, enterWalk, exitWalk, walkTo, walkToPoint, setJoy, faceNorth, canStand: (X, Z) => !blocked(X, Z), get walking() { return walk.on || !controls.enabled; },
     onFrame(fn) { frameHook = fn; },
     dispose() { window.removeEventListener('keydown', onKeyDown); window.removeEventListener('keyup', onKeyUp); window.removeEventListener('blur', onBlur); ro.disconnect(); cancelAnimationFrame(raf); controls.dispose(); renderer.dispose(); container.innerHTML = ''; },
   };

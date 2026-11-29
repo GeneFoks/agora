@@ -69,6 +69,49 @@ export function defaultFence(gateD = 29, wingNorthY = 32) {
   }
   return out;
 }
+// ─── Солнце ──────────────────────────────────────────────────────────────────
+// Центр участка на карте мира
+export const SITE_LL = (() => {
+  const ll = LAND.latlng; let a = 0, b = 0;
+  ll.forEach((p) => { a += p[0]; b += p[1]; });
+  return [a / ll.length, b / ll.length];
+})();
+// Сетка межевания повёрнута относительно истинного севера на δ градусов:
+// истинный азимут = азимут по сетке + δ
+export const GRID_TO_TRUE = (() => {
+  let s = 0, c = 0;
+  for (const [i, j] of [[6, 3], [7, 0], [0, 1]]) {
+    const a = POLY[i], b = POLY[j], la = LAND.latlng[i], lb = LAND.latlng[j];
+    const bl = Math.atan2(b[0] - a[0], b[1] - a[1]);
+    const bg = Math.atan2((lb[1] - la[1]) * Math.cos(la[0] * Math.PI / 180), lb[0] - la[0]);
+    s += Math.sin(bg - bl); c += Math.cos(bg - bl);
+  }
+  return Math.atan2(s, c) * 180 / Math.PI;
+})();
+// Положение солнца (упрощённый алгоритм NOAA, точность ~0,5°).
+// ms — время UTC; ответ: азимут от истинного севера по часовой, высота над горизонтом, градусы.
+export function sunPosition(ms, lat = SITE_LL[0], lon = SITE_LL[1]) {
+  const rad = Math.PI / 180, n = ms / 86400000 + 2440587.5 - 2451545.0;
+  const L = (280.460 + 0.9856474 * n) % 360, g = ((357.528 + 0.9856003 * n) % 360) * rad;
+  const lam = (L + 1.915 * Math.sin(g) + 0.020 * Math.sin(2 * g)) * rad, eps = (23.439 - 0.0000004 * n) * rad;
+  const ra = Math.atan2(Math.cos(eps) * Math.sin(lam), Math.cos(lam)), dec = Math.asin(Math.sin(eps) * Math.sin(lam));
+  const gmst = ((18.697374558 + 24.06570982441908 * n) % 24 + 24) % 24;
+  const H = (gmst * 15 + lon) * rad - ra, phi = lat * rad;
+  const alt = Math.asin(Math.sin(phi) * Math.sin(dec) + Math.cos(phi) * Math.cos(dec) * Math.cos(H));
+  const az = Math.atan2(-Math.sin(H), Math.tan(dec) * Math.cos(phi) - Math.sin(phi) * Math.cos(H));
+  return { az: (az / rad + 360) % 360, alt: alt / rad };
+}
+// Дни для изучения тени (местное время Техаса: летом UTC−5, зимой UTC−6)
+export const SUN_DAYS = {
+  summer: { m: 6, d: 21, utc: 5 },
+  equinox: { m: 9, d: 22, utc: 5 },
+  winter: { m: 12, d: 21, utc: 6 },
+};
+export function sunAt(dayKey, minutes) {
+  const D = SUN_DAYS[dayKey] || SUN_DAYS.summer;
+  return sunPosition(Date.UTC(2027, D.m - 1, D.d, 0, 0) + (minutes + D.utc * 60) * 60000);
+}
+
 // Центр полосы зоны (для подписи)
 export function zoneMid(dFrom, dTo) {
   const xm = -(Number(dFrom) + Number(dTo)) / 2, sp = span(FX + xm);

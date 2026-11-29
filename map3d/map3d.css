@@ -53,6 +53,16 @@
 .m3-hint.show { display: block; }
 .m3-loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #2a2a22; font-size: 14px; }
 
+/* Солнце и тень */
+.m3-sunp { position: absolute; top: 52px; right: 10px; width: 300px; padding: 10px 12px; display: none; font-size: 12.5px; line-height: 1.5; }
+.m3-sunp.open { display: block; }
+.m3-sun-days { display: flex; gap: 4px; margin-bottom: 8px; flex-wrap: wrap; }
+.m3-sun-days button { padding: 5px 8px; font-size: 11.5px; }
+.m3-sunp input[type=range] { width: 100%; accent-color: #c4894a; margin: 2px 0 6px; }
+.m3-sun-now b { color: #e2a868; }
+.m3-sun-sum { margin-top: 6px; color: rgba(240, 235, 224, .75); font-size: 12px; }
+@media (max-width: 700px) { .m3-sunp { top: 96px; left: 10px; right: 10px; width: auto; } }
+
 /* Прогулка от первого лица */
 .m3 [data-cam="walk"] { border-color: #c4894a; color: #e2a868; }
 .m3.walking [data-cam="road"], .m3.walking [data-cam="top"], .m3.walking [data-cam="reset"] { display: none; }

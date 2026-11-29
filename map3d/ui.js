@@ -10,6 +10,10 @@ const I18N = {
     'm3.search': 'Найти объект…', 'm3.nothing': 'Ничего не нашлось',
     'm3.cam.road': 'Вид с дороги', 'm3.cam.top': 'Сверху', 'm3.cam.reset': 'Сбросить',
     'm3.night': 'Ночь', 'm3.layers': 'Слои',
+    'm3.sun': 'Солнце', 'm3.sun.summer': '21 июня', 'm3.sun.equinox': '22 сентября', 'm3.sun.winter': '21 декабря',
+    'm3.sun.pos': 'солнце: азимут {az}°, высота {alt}°', 'm3.sun.down': 'солнце за горизонтом',
+    'm3.sun.shade': 'круг амфитеатра в тени на {p}%',
+    'm3.sun.sum': 'За день круг в тени в среднем на {avg}%, с 11 до 17 — на {hot}%. Больше половины круга в тени: {spans}.',
     'm3.l.zones': 'Зоны', 'm3.l.objects': 'Постройки', 'm3.l.paths': 'Дороги и тропы', 'm3.l.run': 'Беговое кольцо',
     'm3.l.trees': 'Деревья и изгородь', 'm3.l.nets': 'Сети (кабель, вода)', 'm3.l.labels': 'Подписи',
     'm3.ph.0': 'Сейчас', 'm3.ph.1': '2027', 'm3.ph.2': '2029', 'm3.ph.3': '2030+',
@@ -42,6 +46,10 @@ const I18N = {
     'm3.search': 'Find a place…', 'm3.nothing': 'Nothing found',
     'm3.cam.road': 'From the road', 'm3.cam.top': 'Top', 'm3.cam.reset': 'Reset',
     'm3.night': 'Night', 'm3.layers': 'Layers',
+    'm3.sun': 'Sun', 'm3.sun.summer': 'June 21', 'm3.sun.equinox': 'September 22', 'm3.sun.winter': 'December 21',
+    'm3.sun.pos': 'sun: azimuth {az}°, height {alt}°', 'm3.sun.down': 'the sun is below the horizon',
+    'm3.sun.shade': 'the amphitheatre circle is {p}% in shade',
+    'm3.sun.sum': 'Over the day the circle is {avg}% in shade on average, {hot}% from 11 to 17. More than half in shade: {spans}.',
     'm3.l.zones': 'Zones', 'm3.l.objects': 'Buildings', 'm3.l.paths': 'Roads and paths', 'm3.l.run': 'Running loop',
     'm3.l.trees': 'Trees and hedge', 'm3.l.nets': 'Utilities (power, water)', 'm3.l.labels': 'Labels',
     'm3.ph.0': 'Now', 'm3.ph.1': '2027', 'm3.ph.2': '2029', 'm3.ph.3': '2030+',
@@ -113,8 +121,9 @@ export async function mount(root, opts = {}) {
       '<button type="button" data-cam="road"></button><button type="button" data-cam="top"></button><button type="button" data-cam="reset"></button><button type="button" data-cam="walk"></button>' +
     '</div>' +
     '<div class="m3-search"><input type="search" autocomplete="off"><div class="m3-results m3-pill" role="listbox"></div></div>' +
-    '<div class="m3-right"><button type="button" class="m3-night-btn"></button><button type="button" class="m3-layers-btn" aria-expanded="false"></button></div>' +
+    '<div class="m3-right"><button type="button" class="m3-sun-btn" aria-expanded="false"></button><button type="button" class="m3-night-btn"></button><button type="button" class="m3-layers-btn" aria-expanded="false"></button></div>' +
     '<div class="m3-layers m3-pill"></div>' +
+    '<div class="m3-sunp m3-pill"><div class="m3-sun-days"></div><input type="range" min="300" max="1290" step="5" value="480"><div class="m3-sun-now"></div><div class="m3-sun-sum"></div></div>' +
     '<div class="m3-bottom"><div class="m3-phases m3-pill" role="group"></div>' +
       '<label class="m3-done m3-pill"><input type="checkbox"><span></span></label></div>' +
     '<button type="button" class="m3-compass m3-pill"><svg viewBox="-22 -22 44 44"><circle r="20" fill="none" stroke="rgba(240,235,224,.25)"/>' +
@@ -129,6 +138,7 @@ export async function mount(root, opts = {}) {
   const LAYERS = ['zones', 'objects', 'paths', 'run', 'trees', 'nets', 'labels'];
   const TOUCH = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
   let walking = false;
+  const sunState = { on: false, day: 'summer', minutes: 480 };
   let scene3 = null;
 
   // ─── 3D или SVG ───────────────────────────────────────────────────────────
@@ -139,7 +149,7 @@ export async function mount(root, opts = {}) {
     } catch (e) { console.error('3D failed, falling back to SVG', e); scene3 = null; }
   }
   const svg = scene3 ? null : drawSvg(view, data, (id) => openCard(id));
-  if (!scene3) { $('.m3-cams').style.display = 'none'; $('.m3-compass').style.display = 'none'; $('.m3-night-btn').style.display = 'none'; }
+  if (!scene3) { $('.m3-cams').style.display = 'none'; $('.m3-compass').style.display = 'none'; $('.m3-night-btn').style.display = 'none'; $('.m3-sun-btn').style.display = 'none'; }
   const state = scene3 ? scene3.state : { phase: 3, doneOnly: false, layers: Object.fromEntries(LAYERS.map((k) => [k, k !== 'nets'])) };
 
   // ─── Табло ────────────────────────────────────────────────────────────────
@@ -155,6 +165,9 @@ export async function mount(root, opts = {}) {
     root.querySelectorAll('[data-cam]').forEach((b) => { b.textContent = t(b.dataset.cam === 'walk' && walking ? 'm3.walk.exit' : 'm3.cam.' + b.dataset.cam); });
     $('.m3-search input').placeholder = t('m3.search');
     $('.m3-night-btn').textContent = t('m3.night');
+    $('.m3-sun-btn').textContent = t('m3.sun');
+    $('.m3-sun-days').innerHTML = ['summer', 'equinox', 'winter'].map((k) => '<button type="button" data-day="' + k + '" class="' + (sunState.day === k ? 'on' : '') + '">' + esc(t('m3.sun.' + k)) + '</button>').join('');
+    if (sunState.on) renderSun(true);
     $('.m3-layers-btn').textContent = t('m3.layers');
     $('.m3-layers').innerHTML = LAYERS.map((k) => '<label><input type="checkbox" data-layer="' + k + '"' + (state.layers[k] !== false ? ' checked' : '') + '> ' + esc(t('m3.l.' + k)) + '</label>').join('');
     $('.m3-phases').innerHTML = [0, 1, 2, 3].map((p) => '<button type="button" data-ph="' + p + '" class="' + (state.phase === p ? 'on' : '') + '">' + esc(t(PHASE_YEAR[p])) + '</button>').join('');
@@ -176,6 +189,37 @@ export async function mount(root, opts = {}) {
     if (c === 'walk') { if (walking) scene3.exitWalk(); else { closeCard(); scene3.enterWalk(); } }
     else if (c === 'reset') { closeCard(); scene3.setView('road'); } else scene3.setView(c);
   }));
+  // ─── Солнце и тень (настоящее солнце над участком) ────────────────────────
+  const hhmm = (m) => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+  function renderSun(withSummary) {
+    if (!scene3) return;
+    const r = scene3.setSunStudy({ on: true, day: sunState.day, minutes: sunState.minutes });
+    const amph = data.objects.some((o) => o.shape === 'amphitheater');
+    $('.m3-sun-now').innerHTML = '<b>' + hhmm(sunState.minutes) + '</b> · ' + esc(r.alt > 0
+      ? t('m3.sun.pos', { az: Math.round(r.az), alt: Math.round(r.alt) }) : t('m3.sun.down')) +
+      (amph && r.alt > 0 && r.shade != null ? '<br>' + esc(t('m3.sun.shade', { p: Math.round(r.shade * 100) })) : '');
+    if (withSummary) {
+      const st = amph ? scene3.amphDayStats(sunState.day) : null;
+      $('.m3-sun-sum').textContent = st ? t('m3.sun.sum', { avg: Math.round(st.avg * 100), hot: Math.round(st.hot * 100),
+        spans: st.spans.length ? st.spans.map(([a, b]) => hhmm(a) + '–' + hhmm(b)).join(', ') : '—' }) : '';
+    }
+  }
+  $('.m3-sun-btn').addEventListener('click', (e) => {
+    sunState.on = !sunState.on;
+    $('.m3-sunp').classList.toggle('open', sunState.on); e.currentTarget.classList.toggle('on', sunState.on);
+    e.currentTarget.setAttribute('aria-expanded', String(sunState.on));
+    if (sunState.on) {
+      renderSun(true);
+      const a = data.objects.find((o) => o.shape === 'amphitheater');
+      if (a && !walking) scene3.focusObject(a.id);
+    } else scene3.setSunStudy({ on: false });
+  });
+  $('.m3-sunp input').addEventListener('input', (e) => { sunState.minutes = Number(e.target.value); renderSun(false); });
+  $('.m3-sun-days').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-day]'); if (!b) return;
+    sunState.day = b.dataset.day; root.querySelectorAll('[data-day]').forEach((x) => x.classList.toggle('on', x === b));
+    renderSun(true);
+  });
   $('.m3-night-btn').addEventListener('click', (e) => {
     const on = !scene3.state.night; scene3.setNight(on); e.currentTarget.classList.toggle('on', on); root.classList.toggle('night', on);
   });
