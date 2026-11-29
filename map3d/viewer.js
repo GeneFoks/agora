@@ -489,8 +489,36 @@ export function createScene(container, data, opts = {}) {
   function select(id) {
     const g = id && objectItems.get(id);
     if (!g) { sel.visible = false; request(); return; }
+    cellSel.visible = false;
     const o = g.userData.obj, rad = Math.max(Number(o.r) || 0, Math.hypot(Number(o.w) || 2, Number(o.l) || 2) / 2) + 1.5;
     sel.scale.setScalar(rad); sel.position.set(g.position.x, 0.2, g.position.z); sel.visible = true; request();
+  }
+
+  // Выделенная клетка 1×1 м (и её сотка 10×10 м) — по метрам межевания
+  const cellSel = new THREE.Group(); cellSel.visible = false; scene.add(cellSel);
+  {
+    const sq = new THREE.PlaneGeometry(1, 1); sq.rotateX(-Math.PI / 2);
+    const fill = new THREE.Mesh(sq, new THREE.MeshBasicMaterial({ color: '#ff8a3d', transparent: true, opacity: 0.55, depthWrite: false }));
+    fill.position.y = 0.13; fill.name = 'cell';
+    const edge = (s, y, color, op) => {
+      const h = s / 2, ln = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints([[-h, -h], [h, -h], [h, h], [-h, h]].map(([x, z]) => new THREE.Vector3(x, y, z))),
+        new THREE.LineBasicMaterial({ color, transparent: true, opacity: op }));
+      return ln;
+    };
+    const cellEdge = edge(1, 0.15, '#ff6a00', 1); cellEdge.name = 'cellEdge';
+    const blockEdge = edge(10, 0.14, '#ff8a3d', 0.9); blockEdge.name = 'block';
+    cellSel.add(fill, cellEdge, blockEdge);
+  }
+  // cx, cy — номер клетки в метрах межевания (левый нижний угол)
+  function selectCell(cx, cy) {
+    if (cx == null) { cellSel.visible = false; request(); return; }
+    sel.visible = false;
+    const X = cx + 0.5 - FX, Z = -(cy + 0.5);
+    cellSel.getObjectByName('cell').position.set(X, 0.13, Z);
+    cellSel.getObjectByName('cellEdge').position.set(X, 0, Z);
+    const bx = Math.floor(cx / 10) * 10, by = Math.floor(cy / 10) * 10;
+    cellSel.getObjectByName('block').position.set(bx + 5 - FX, 0, -(by + 5));
+    cellSel.visible = true; request();
   }
 
   const raycaster = new THREE.Raycaster(), ndc = new THREE.Vector2();
@@ -498,7 +526,13 @@ export function createScene(container, data, opts = {}) {
     const r = renderer.domElement.getBoundingClientRect();
     ndc.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
     raycaster.setFromCamera(ndc, camera);
-    const hits = raycaster.intersectObjects(layers.objects.children, true).filter((h) => h.object.userData.pick && h.object.parent.visible);
+    // Плоское на земле (парковка, огород, резервы, кольца) не перехватывает клик — открывается клетка,
+    // а сам объект виден в её карточке в «Что здесь»
+    const FLAT = ['flat', 'flat_dashed', 'ring_path', 'ring_sectors'];
+    const hits = raycaster.intersectObjects(layers.objects.children, true).filter((h) => {
+      const id = h.object.userData.pick, g = id && objectItems.get(id);
+      return g && h.object.parent.visible && !FLAT.includes(g.userData.obj.shape);
+    });
     if (hits.length) return { id: hits[0].object.userData.pick };
     const gh = raycaster.intersectObject(ground.object, true)[0];
     if (gh) { const [d, y] = fromScene(gh.point.x, gh.point.z); return { ground: { d, y, X: gh.point.x, Z: gh.point.z, inside: insideLot(gh.point.x, gh.point.z) } }; }
@@ -726,7 +760,7 @@ export function createScene(container, data, opts = {}) {
   return {
     THREE, renderer, scene, camera, controls, state, objectItems,
     setView, flyTo, focusObject, select, pick, applyFilters, setNight, request, setLabelTexts,
-    enterWalk, exitWalk, walkTo, walkToPoint, setJoy, faceNorth, canStand: (X, Z) => !blocked(X, Z), get walking() { return walk.on || !controls.enabled; },
+    selectCell, enterWalk, exitWalk, walkTo, walkToPoint, setJoy, faceNorth, canStand: (X, Z) => !blocked(X, Z), get walking() { return walk.on || !controls.enabled; },
     onFrame(fn) { frameHook = fn; },
     dispose() { window.removeEventListener('keydown', onKeyDown); window.removeEventListener('keyup', onKeyUp); window.removeEventListener('blur', onBlur); ro.disconnect(); cancelAnimationFrame(raf); controls.dispose(); renderer.dispose(); container.innerHTML = ''; },
   };

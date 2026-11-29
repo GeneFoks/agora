@@ -1,7 +1,7 @@
 // АГОРА ТЕХАС — 3D-карта: интерфейс (табло, поиск, слои, фазы, камеры,
 // компас, ночь, карточка объекта с летописью). Без WebGL — SVG-схема сверху.
 import { supabase } from '/supabaseClient.js';
-import { LOT2D, toScene, clipX, zoneMid, defaultFence } from '/map3d/geo.js';
+import { LOT2D, toScene, fromScene, FX, clipX, zoneMid, defaultFence } from '/map3d/geo.js';
 
 const I18N = {
   ru: {
@@ -24,8 +24,13 @@ const I18N = {
     'm3.history': 'Летопись', 'm3.noevents': 'Пока событий нет — здесь появится история стройки.',
     'm3.share': 'Скопировать ссылку', 'm3.copied': 'Ссылка скопирована',
     'm3.cam.walk': 'Прогуляться', 'm3.walk.exit': '← Выйти из прогулки', 'm3.walk.here': 'Подойти сюда',
-    'm3.walk.hint': 'WASD или стрелки — идти · Shift — бегом · зажми кнопку мыши и веди — поворот · нажми на землю — пойти туда',
-    'm3.walk.hint.touch': 'Джойстик — идти · веди пальцем — оглядеться · нажми на землю — пойти туда',
+    'm3.walk.hint': 'WASD или стрелки — идти · Shift — бегом · зажми кнопку мыши и веди — поворот · нажми на клетку — узнать о ней',
+    'm3.walk.hint.touch': 'Джойстик — идти · веди пальцем — оглядеться · нажми на клетку — узнать о ней',
+    'm3.cell.kind': 'Клетка 1×1 м', 'm3.cell.title': 'Сотка {b} · клетка {c}', 'm3.cell.block': 'Сотка 10×10 м',
+    'm3.cell.area': 'Площадь', 'm3.cell.m2': '1 м²', 'm3.cell.survey': 'Метры по межеванию', 'm3.cell.xy': 'x {x} · y {y}',
+    'm3.cell.gps': 'GPS', 'm3.cell.here': 'Что здесь', 'm3.cell.free': 'Свободная земля — пока здесь ничего не запланировано.',
+    'm3.cell.nobuild': 'Пойма у ручья — здесь не строим.', 'm3.cell.go': 'Пойти сюда',
+    'm3.cell.soon': 'Скоро здесь можно будет выбрать, что появится на этой клетке: дерево, лавочка с твоим именем, курица, улей.',
     'm3.svg.note': 'Упрощённая схема: этот браузер не показывает 3D',
     'm3.c.building': 'Постройка', 'm3.c.residence': 'Жильё основателей', 'm3.c.lodging': 'Домик для гостей', 'm3.c.wellness': 'Баня и здоровье',
     'm3.c.farm': 'Ферма', 'm3.c.utility': 'Инженерия', 'm3.c.infrastructure': 'Инфраструктура', 'm3.c.parking': 'Парковка',
@@ -51,8 +56,13 @@ const I18N = {
     'm3.history': 'History', 'm3.noevents': 'No events yet — the building story will appear here.',
     'm3.share': 'Copy link', 'm3.copied': 'Link copied',
     'm3.cam.walk': 'Take a walk', 'm3.walk.exit': '← Leave the walk', 'm3.walk.here': 'Walk up to it',
-    'm3.walk.hint': 'WASD or arrows to walk · Shift to run · hold the mouse button and move to turn · click the ground to go there',
-    'm3.walk.hint.touch': 'Joystick to walk · drag to look around · tap the ground to go there',
+    'm3.walk.hint': 'WASD or arrows to walk · Shift to run · hold the mouse button and move to turn · click a cell to learn about it',
+    'm3.walk.hint.touch': 'Joystick to walk · drag to look around · tap a cell to learn about it',
+    'm3.cell.kind': '1×1 m cell', 'm3.cell.title': 'Block {b} · cell {c}', 'm3.cell.block': '10×10 m block',
+    'm3.cell.area': 'Area', 'm3.cell.m2': '1 m²', 'm3.cell.survey': 'Survey metres', 'm3.cell.xy': 'x {x} · y {y}',
+    'm3.cell.gps': 'GPS', 'm3.cell.here': 'What is here', 'm3.cell.free': 'Open land — nothing planned here yet.',
+    'm3.cell.nobuild': 'Creek floodplain — no building here.', 'm3.cell.go': 'Walk here',
+    'm3.cell.soon': 'Soon you will be able to choose what appears on this cell: a tree, a bench with your name, a chicken, a beehive.',
     'm3.svg.note': 'Simplified plan: this browser cannot show 3D',
     'm3.c.building': 'Building', 'm3.c.residence': 'Founders’ home', 'm3.c.lodging': 'Guest cabin', 'm3.c.wellness': 'Bath and wellness',
     'm3.c.farm': 'Farm', 'm3.c.utility': 'Utilities', 'm3.c.infrastructure': 'Infrastructure', 'm3.c.parking': 'Parking',
@@ -155,6 +165,7 @@ export async function mount(root, opts = {}) {
     if (svg) svg.setLang(lang());
     renderScore();
     if (current) openCard(current, true);
+    else if (currentCell) openCell(currentCell.X, currentCell.Z, true);
   }
 
   function applyFilters() { if (scene3) scene3.applyFilters(); if (svg) svg.apply(state); }
@@ -267,7 +278,8 @@ export async function mount(root, opts = {}) {
       if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6) return;
       const hit = scene3.pick(e.clientX, e.clientY);
       if (hit && hit.id) { openCard(hit.id); scene3.select(hit.id); }
-      else { closeCard(); if (hit && hit.ground && scene3.walking) scene3.walkToPoint(hit.ground.X, hit.ground.Z); }
+      else if (hit && hit.ground && hit.ground.inside) openCell(hit.ground.X, hit.ground.Z);
+      else closeCard();
       if (opts.onGroundClick && hit && hit.ground) opts.onGroundClick(hit.ground);
     });
     // компас
@@ -282,12 +294,12 @@ export async function mount(root, opts = {}) {
   }
 
   // ─── Карточка объекта ─────────────────────────────────────────────────────
-  let current = null, evToken = 0;
+  let current = null, currentCell = null, evToken = 0;
   function row(label, value) { return value == null || value === '' ? '' : '<div class="m3-row"><span>' + esc(label) + '</span><span>' + esc(value) + '</span></div>'; }
   function fmtDate(s) { if (!s) return ''; const d = new Date(s + 'T12:00:00'); return d.toLocaleDateString(lang() === 'en' ? 'en-US' : 'ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }); }
   function openCard(id, keepScroll) {
     const o = data.objects.find((x) => x.id === id); if (!o) return;
-    current = id;
+    current = id; currentCell = null;
     const desc = (lang() === 'en' && o.description_en) ? o.description_en : o.description_ru;
     const size = o.r ? t('m3.diam', { d: num(o.r * 2) }) : (o.w && o.l ? t('m3.size', { w: num(o.w), l: num(o.l) }) : '');
     const height = o.h ? (o.h_final ? t('m3.h.final', { h: num(o.h), f: num(o.h_final) }) : t('m3.m', { v: num(o.h) })) : '';
@@ -331,14 +343,59 @@ export async function mount(root, opts = {}) {
         box.innerHTML = ev.map((x) => '<div class="m3-ev"><time>' + esc(fmtDate(x.happened_on)) + (x.by_name ? ' · ' + esc(x.by_name) : '') + (x.hours ? ' · ' + esc(num(x.hours)) + ' ч' : '') + '</time>' + esc(x.text || '') + '</div>').join('');
       });
   }
+  // ─── Карточка клетки 1×1 м ────────────────────────────────────────────────
+  // Нумерация как на 2D-карте: сотка (bx+1)·(by+1), клетка внутри неё (cx+1)·(cy+1),
+  // по метрам межевания от юго-западного угла.
+  function objectsAt(X, Z) {
+    return data.objects.filter((o) => {
+      const [ox, oz] = toScene(Number(o.d), Number(o.y)), lx = X - ox, lz = Z - oz;
+      if (o.r) return Math.hypot(lx, lz) <= Number(o.r) + 0.5;
+      const a = -(Number(o.rotation_deg) || 0) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+      const x2 = c * lx - s * lz, z2 = s * lx + c * lz;
+      return Math.abs(x2) <= (Number(o.w) || 1) / 2 + 0.5 && Math.abs(z2) <= (Number(o.l) || 1) / 2 + 0.5;
+    });
+  }
+  function openCell(X, Z, keepScroll) {
+    const xs = X + FX, ys = -Z, cx = Math.floor(xs), cy = Math.floor(ys), bx = Math.floor(cx / 10), by = Math.floor(cy / 10);
+    const CX = cx + 0.5 - FX, CZ = -(cy + 0.5), [d, y] = fromScene(CX, CZ);
+    current = null; currentCell = { X, Z };
+    const zone = data.zones.find((z) => d >= Number(z.d_from) && d < Number(z.d_to));
+    const here = objectsAt(CX, CZ);
+    const block = (bx + 1) + '·' + (by + 1), cell = (cx - bx * 10 + 1) + '·' + (cy - by * 10 + 1);
+    const ll = window.AgoraLandMap && window.AgoraLandMap.toLL ? window.AgoraLandMap.toLL(cx + 0.5, cy + 0.5) : null;
+    card.innerHTML =
+      '<button type="button" class="x" aria-label="×">×</button>' +
+      '<div class="m3-cat">' + esc(t('m3.cell.kind')) + '</div>' +
+      '<h3>' + esc(t('m3.cell.title', { b: block, c: cell })) + '</h3>' +
+      (zone ? '<span class="m3-chip ' + (zone.no_build ? 'vis' : 'planned') + '">' + esc((lang() === 'en' && zone.name_en) || zone.name_ru) + '</span>' : '') +
+      row(t('m3.cell.block'), block) +
+      row(t('m3.cell.area'), t('m3.cell.m2')) +
+      row(t('m3.f.where'), t('m3.where', { d: num(d), y: num(y) })) +
+      row(t('m3.cell.survey'), t('m3.cell.xy', { x: cx, y: cy })) +
+      (ll ? row(t('m3.cell.gps'), ll.lat.toFixed(6) + ', ' + ll.lng.toFixed(6)) : '') +
+      '<h4>' + esc(t('m3.cell.here')) + '</h4>' +
+      (here.length
+        ? here.map((o) => '<div class="m3-ev"><a href="#" data-obj="' + esc(o.id) + '">' + esc(nm(o)) + '</a> <small>· ' + esc(t('m3.st.' + o.status)) + '</small></div>').join('')
+        : '<div class="m3-empty">' + esc(t(zone && zone.no_build ? 'm3.cell.nobuild' : 'm3.cell.free')) + '</div>') +
+      '<p class="m3-desc">' + esc(t('m3.cell.soon')) + '</p>' +
+      '<div class="m3-share">' + (scene3 && scene3.walking ? '<button type="button" class="m3-go">' + esc(t('m3.cell.go')) + '</button>' : '') + '</div>';
+    card.classList.add('open');
+    if (!keepScroll) card.scrollTop = 0;
+    card.querySelector('.x').addEventListener('click', closeCard);
+    card.querySelectorAll('[data-obj]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); openCard(a.dataset.obj); if (scene3) scene3.select(a.dataset.obj); }));
+    const go = card.querySelector('.m3-go');
+    if (go) go.addEventListener('click', () => { scene3.walkToPoint(CX, CZ); if (TOUCH) card.classList.remove('open'); });
+    if (scene3) scene3.selectCell(cx, cy);
+    const u = new URL(location.href); if (u.searchParams.has('object')) { u.searchParams.delete('object'); history.replaceState(null, '', u); }
+  }
   function closeCard() {
-    current = null; card.classList.remove('open');
-    if (scene3) scene3.select(null); if (svg) svg.select(null);
+    current = null; currentCell = null; card.classList.remove('open');
+    if (scene3) { scene3.select(null); scene3.selectCell(null); } if (svg) svg.select(null);
     const u = new URL(location.href); if (u.searchParams.has('object')) { u.searchParams.delete('object'); history.replaceState(null, '', u); }
   }
   root.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
-    if (current) closeCard(); else if (scene3 && scene3.walking) scene3.exitWalk();
+    if (current || currentCell) closeCard(); else if (scene3 && scene3.walking) scene3.exitWalk();
   });
 
   document.addEventListener('agora:lang', renderTexts);
