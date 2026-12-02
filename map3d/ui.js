@@ -310,7 +310,10 @@ export async function mount(root, opts = {}) {
     });
     joy.addEventListener('pointermove', (e) => { if (e.pointerId === jid) move(e); });
     const end = (e) => { if (e.pointerId !== jid) return; jid = null; knob.style.transform = ''; if (scene3) scene3.setJoy(0, 0); };
-    joy.addEventListener('pointerup', end); joy.addEventListener('pointercancel', end);
+    joy.addEventListener('pointerup', end); joy.addEventListener('pointercancel', end); joy.addEventListener('lostpointercapture', end);
+    // Палец «потерялся» (уведомление, жест системы) — джойстик отпускаем, чтобы человечек не шёл сам
+    window.addEventListener('blur', () => { if (jid != null) end({ pointerId: jid }); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden && jid != null) end({ pointerId: jid }); });
   }
 
   // Клик по сцене

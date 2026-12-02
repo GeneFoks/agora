@@ -760,6 +760,7 @@ export function createScene(container, data, opts = {}) {
     return any;
   }
   function stepWalk(dt) {
+    dropStaleKeys();
     const k = walk.keys, p = camera.position;
     let f = 0, s = 0, turn = 0, changed = walk.dirty;
     walk.dirty = false;
@@ -774,8 +775,11 @@ export function createScene(container, data, opts = {}) {
     let speed = (k.has('ShiftLeft') || k.has('ShiftRight')) ? 11 : 4.5;
     if (f || s) walk.goal = null;
     else if (walk.goal) {
-      const dx = walk.goal.x - p.x, dz = walk.goal.z - p.z, dist = Math.hypot(dx, dz);
-      if (dist < 0.8) walk.goal = null;
+      const dx = walk.goal.x - p.x, dz = walk.goal.z - p.z, dist = Math.hypot(dx, dz), now = performance.now();
+      // Не застреваем у стены: если за 2 с не подошли ближе хотя бы на 0,5 м — останавливаемся
+      if (!walk.goal.t) { walk.goal.t = now; walk.goal.best = dist; }
+      if (dist < walk.goal.best - 0.5) { walk.goal.best = dist; walk.goal.t = now; }
+      if (dist < 0.8 || now - walk.goal.t > 2000) walk.goal = null;
       else {
         const want = Math.atan2(-dx, -dz), dy = ((want - walk.yaw) % (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI;
         walk.yaw += dy * Math.min(1, dt * 6); f = 1; speed = Math.min(6, dist * 2 + 1); changed = true;
@@ -811,7 +815,7 @@ export function createScene(container, data, opts = {}) {
     goEye(ex, ez, gx, gz, 2.2, 1500);
   }
   function exitWalk() {
-    walk.on = false; walk.keys.clear(); walk.joy = { x: 0, y: 0 }; walk.goal = null;
+    walk.on = false; releaseKeys(); walk.goal = null;
     const fwd = new THREE.Vector3(); camera.getWorldDirection(fwd);
     controls.target.set(camera.position.x + fwd.x * 30, 0, camera.position.z + fwd.z * 30);
     setEyeCamera(false);
@@ -838,17 +842,49 @@ export function createScene(container, data, opts = {}) {
   function setJoy(x, y) { walk.joy = { x, y }; request(); }
   function faceNorth() { if (walk.on) { walk.yaw = 0; walk.dirty = true; request(); } }
 
-  // Клавиши и взгляд мышью/пальцем
+  // Клавиши и взгляд мышью/пальцем.
+  // Браузер иногда не присылает «клавиша отпущена» (сменили раскладку, открылось меню,
+  // фокус ушёл в адресную строку) — тогда человечек шёл бы сам. Поэтому:
+  //  • все клавиши сбрасываются при потере фокуса, скрытии вкладки, контекстном меню,
+  //    переходе в поле ввода и при нажатии Alt / Win / Cmd;
+  //  • последняя нажатая клавиша, пока её держат, повторяется системой каждые ~30 мс —
+  //    если повторы пропали дольше 0,6 с, считаем её отпущенной.
   const MOVE_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight']);
   const typing = (e) => e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.isContentEditable);
-  const onKeyDown = (e) => { if (!walk.on || typing(e) || !MOVE_KEYS.has(e.code)) return; e.preventDefault(); walk.keys.add(e.code); request(); };
-  const onKeyUp = (e) => { walk.keys.delete(e.code); };
-  const onBlur = () => walk.keys.clear();
+  const keyInfo = new Map();      // code → { t: время последнего события, rep: были ли автоповторы }
+  let lastKey = null;
+  function releaseKeys() { walk.keys.clear(); keyInfo.clear(); lastKey = null; walk.joy = { x: 0, y: 0 }; request(); }
+  const onKeyDown = (e) => {
+    if (['AltLeft', 'AltRight', 'MetaLeft', 'MetaRight', 'OSLeft', 'OSRight'].includes(e.code)) { releaseKeys(); return; }
+    if (!walk.on || typing(e) || !MOVE_KEYS.has(e.code)) return;
+    e.preventDefault();
+    const prev = keyInfo.get(e.code);
+    walk.keys.add(e.code);
+    keyInfo.set(e.code, { t: performance.now(), rep: e.repeat || !!(prev && prev.rep && e.code === lastKey) });
+    if (!e.repeat) lastKey = e.code;
+    request();
+  };
+  const onKeyUp = (e) => { walk.keys.delete(e.code); keyInfo.delete(e.code); if (lastKey === e.code) lastKey = null; };
+  const onBlur = () => releaseKeys();
+  const onVis = () => { if (document.hidden) releaseKeys(); };
+  const onFocusIn = (e) => { if (typing(e)) releaseKeys(); };
   window.addEventListener('keydown', onKeyDown); window.addEventListener('keyup', onKeyUp); window.addEventListener('blur', onBlur);
+  window.addEventListener('contextmenu', onBlur); document.addEventListener('visibilitychange', onVis); document.addEventListener('focusin', onFocusIn);
+  function dropStaleKeys() {
+    if (!lastKey) return;
+    const k = keyInfo.get(lastKey);
+    if (k && k.rep && performance.now() - k.t > 600) { walk.keys.delete(lastKey); keyInfo.delete(lastKey); lastKey = null; }
+  }
   let look = null;
   const cv = renderer.domElement;
-  cv.addEventListener('pointerdown', (e) => { if (walk.on) look = { id: e.pointerId, x: e.clientX, y: e.clientY }; });
+  cv.addEventListener('pointerdown', (e) => {
+    walk.goal = null;                                   // любой клик по сцене останавливает «Пойти сюда»
+    if (!walk.on) return;
+    look = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    try { cv.setPointerCapture(e.pointerId); } catch (err) { /* не критично */ }
+  });
   cv.addEventListener('pointermove', (e) => {
+    if (look && e.pointerType === 'mouse' && e.buttons === 0) { look = null; return; }   // кнопку отпустили за пределами карты
     if (!walk.on || !look || e.pointerId !== look.id) return;
     const dx = e.clientX - look.x, dy = e.clientY - look.y; look.x = e.clientX; look.y = e.clientY;
     // Мышь — как в шутерах: ведёшь вправо — смотришь вправо, вверх — смотришь вверх.
@@ -858,7 +894,7 @@ export function createScene(container, data, opts = {}) {
     walk.dirty = true; request();
   });
   const endLook = (e) => { if (look && e.pointerId === look.id) look = null; };
-  cv.addEventListener('pointerup', endLook); cv.addEventListener('pointercancel', endLook);
+  cv.addEventListener('pointerup', endLook); cv.addEventListener('pointercancel', endLook); cv.addEventListener('lostpointercapture', endLook);
 
   // ─── Рендер по требованию ─────────────────────────────────────────────────
 
@@ -903,6 +939,7 @@ export function createScene(container, data, opts = {}) {
     setView, flyTo, focusObject, select, pick, applyFilters, setNight, request, setLabelTexts,
     selectCell, setSunStudy, amphDayStats, sunDir, enterWalk, exitWalk, walkTo, walkToPoint, setJoy, faceNorth, canStand: (X, Z) => !blocked(X, Z), get walking() { return walk.on || !controls.enabled; },
     onFrame(fn) { frameHook = fn; },
-    dispose() { window.removeEventListener('keydown', onKeyDown); window.removeEventListener('keyup', onKeyUp); window.removeEventListener('blur', onBlur); ro.disconnect(); cancelAnimationFrame(raf); controls.dispose(); renderer.dispose(); container.innerHTML = ''; },
+    dispose() { window.removeEventListener('keydown', onKeyDown); window.removeEventListener('keyup', onKeyUp); window.removeEventListener('blur', onBlur);
+      window.removeEventListener('contextmenu', onBlur); document.removeEventListener('visibilitychange', onVis); document.removeEventListener('focusin', onFocusIn); ro.disconnect(); cancelAnimationFrame(raf); controls.dispose(); renderer.dispose(); container.innerHTML = ''; },
   };
 }
