@@ -53,6 +53,8 @@
 .m3-hint.show { display: block; }
 .m3-loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #2a2a22; font-size: 14px; }
 
+@media (max-width: 1100px) { .m3-score { top: auto; bottom: 58px; } }
+
 /* Солнце и тень */
 .m3-sunp { position: absolute; top: 52px; right: 10px; width: 300px; padding: 10px 12px; display: none; font-size: 12.5px; line-height: 1.5; }
 .m3-sunp.open { display: block; }
@@ -90,6 +92,11 @@
 .m3-row { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; padding: 6px 0; border-bottom: 1px solid var(--border, #333); }
 .m3-row span:first-child { color: var(--muted, #999); }
 .m3-row span:last-child { text-align: right; color: var(--text-soft, #ddd); }
+.m3-cal { display: grid; grid-template-columns: repeat(12, 1fr); gap: 2px; margin: 10px 0 2px; }
+.m3-cal span { font-size: 10px; text-align: center; padding: 3px 0; border-radius: 3px; background: rgba(160, 150, 130, .12); color: var(--muted, #999); }
+.m3-cal span.bloom { background: #d996a8; color: #2a1520; }
+.m3-cal span.fruit { background: #d9844a; color: #2a1508; }
+.m3-cal span.fall { background: #b5523a; color: #fff; }
 .m3-desc { font-size: 13.5px; line-height: 1.6; color: var(--text-soft, #ddd); margin: 10px 0 0; white-space: pre-line; }
 .m3-photos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 12px; }
 .m3-photos img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 6px; }

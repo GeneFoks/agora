@@ -32,6 +32,7 @@ const PATH_STYLE = {
   track: { color: '#a89a6e', layer: 'paths' }, trail: { color: '#e8873a', layer: 'run' },
   walkway: { color: '#6fa85a', layer: 'paths' }, hedge: { color: '#4f7f3d', layer: 'trees' },
   utility: { color: '#8a5a32', layer: 'nets' },
+  creek: { color: '#5aa6d2', layer: 'paths' },
 };
 
 // ─── Ленты (дороги и тропы) ─────────────────────────────────────────────────
@@ -216,6 +217,14 @@ function buildShape(o, mat, edgeMat) {
       break;
     }
     case 'flat': { const geo = new THREE.PlaneGeometry(w, l); geo.rotateX(-Math.PI / 2); add(geo, null, 0.06, { noEdge: true }); break; }
+    case 'disc': { const geo = new THREE.CircleGeometry(r, 48); geo.rotateX(-Math.PI / 2); add(geo, null, 0.06, { noEdge: true }); break; }
+    case 'berm_ring': {
+      // Кольцевая насыпь (бани, жилое кольцо): кольцо от двора до внешнего края, проход 3 м с запада на восток
+      const inner = r * (o.id === 'bath_ring' ? 0.4 : 0.556), hh = Number(o.h) || 0.8, gap = Math.asin(Math.min(1, 1.6 / inner)) * 180 / Math.PI;
+      for (const [a0, a1] of [[90 + gap, 270 - gap], [270 + gap, 450 - gap]]) add(sectorGeo(inner, r, a0, a1, hh), null, 0, { noEdge: true });
+      g.userData.berm = { inner, r, h: hh };
+      break;
+    }
     case 'flat_dashed': {
       const geo = new THREE.PlaneGeometry(w, l); geo.rotateX(-Math.PI / 2);
       add(geo, new THREE.MeshBasicMaterial({ color: mat.color, transparent: true, opacity: 0.12, depthWrite: false }), 0.05, { noEdge: true });
@@ -384,7 +393,16 @@ export function createScene(container, data, opts = {}) {
   const objectItems = new Map();
   const labels = [...zoneLabels];
   const LABELED = new Set(['building', 'wellness', 'landmark', 'farm', 'feature', 'water', 'lodging', 'residence']);
+  const plantObjs = [];
   for (const o of data.objects) {
+    if (o.category === 'plant') {
+      // Растения рисуются стаей (InstancedMesh) ниже; здесь — только «якорь» для поиска, фокуса и выделения
+      const [X, Z] = toScene(Number(o.d), Number(o.y));
+      const g = new THREE.Group(); g.position.set(X, 0, Z);
+      g.userData = { id: o.id, obj: o, phase: o.phase, status: o.status, kind: 'plant' };
+      objectItems.set(o.id, g); plantObjs.push(o);
+      continue;
+    }
     const { mat, edge } = materialsFor(o);
     const g = buildShape(o, mat, edge);
     const [X, Z] = toScene(Number(o.d), Number(o.y));
@@ -394,6 +412,80 @@ export function createScene(container, data, opts = {}) {
     layers.objects.add(g);
     objectItems.set(o.id, g);
     if (LABELED.has(o.category)) labels.push({ text: o.name_ru, text_en: o.name_en, pos: new THREE.Vector3(X, (Number(o.h) || 1) + 2.5, Z), id: o.id });
+  }
+
+  // Постройки, стоящие на кольцевой насыпи (бани, дома), поднимаем на её высоту
+  {
+    const berms = [...objectItems.values()].filter((g) => g.userData.obj.shape === 'berm_ring')
+      .map((g) => ({ g, inner: Number(g.userData.obj.r) * (g.userData.obj.id === 'bath_ring' ? 0.4 : 0.556), r: Number(g.userData.obj.r), h: Number(g.userData.obj.h) || 0.8 }));
+    for (const g of objectItems.values()) {
+      if (g.userData.kind !== 'object' || g.userData.obj.shape === 'berm_ring') continue;
+      for (const b of berms) { const dd = Math.hypot(g.position.x - b.g.position.x, g.position.z - b.g.position.z); if (dd > b.inner && dd < b.r) g.position.y = b.h; }
+    }
+  }
+
+  // ─── Растения по породам (атлас озеленения) ───────────────────────────────
+  // Каждая порода — свой цвет и силуэт; размер — крона и высота взрослого растения.
+  const SPECIES = new Map((data.species || []).map((s) => [s.code, s]));
+  const plantGroup = new THREE.Group(); layers.trees.add(plantGroup);
+  const plantMeshes = [];          // InstancedMesh с userData.ids — для выбора и фильтров
+  {
+    const unit = {
+      trunk: (() => { const g = new THREE.CylinderGeometry(0.5, 0.65, 1, 6); g.translate(0, 0.5, 0); return g; })(),
+      ball: new THREE.IcosahedronGeometry(0.5, 1),
+      cone: (() => { const g = new THREE.ConeGeometry(0.5, 1, 8); g.translate(0, 0.5, 0); return g; })(),
+      spike: (() => { const g = new THREE.ConeGeometry(0.5, 1, 7, 1, true); g.translate(0, 0.5, 0); return g; })(),
+      cane: (() => { const g = new THREE.CylinderGeometry(0.5, 0.35, 1, 7); g.translate(0, 0.5, 0); return g; })(),
+      pot: (() => { const g = new THREE.CylinderGeometry(0.5, 0.4, 1, 10); g.translate(0, 0.5, 0); return g; })(),
+    };
+    const trunkMat = new THREE.MeshStandardMaterial({ color: '#6b4f36', roughness: 1 });
+    const potMat = new THREE.MeshStandardMaterial({ color: '#a0603a', roughness: 1 });
+    // Части силуэта: [геометрия, материал ('trunk' | 'pot' | 'crown'), (cr, h) → [позиция y, масштаб x, y, z]]
+    const PARTS = {
+      tree:   [['trunk', 'trunk', (c, h) => [0, c * 0.07, h * 0.42, c * 0.07]], ['ball', 'crown', (c, h) => [h * 0.62, c, h * 0.6, c]]],
+      palm:   [['trunk', 'trunk', (c, h) => [0, 0.32, h * 0.82, 0.32]], ['ball', 'crown', (c, h) => [h * 0.86, c, h * 0.28, c]]],
+      banana: [['trunk', 'trunk', (c, h) => [0, 0.3, h * 0.5, 0.3]], ['ball', 'crown', (c, h) => [h * 0.66, c, h * 0.55, c]]],
+      column: [['cone', 'crown', (c, h) => [0, c, h, c]]],
+      agave:  [['spike', 'crown', (c, h) => [0, c, h, c]]],
+      bamboo: [['cane', 'crown', (c, h) => [0, c, h, c]]],
+      shrub:  [['ball', 'crown', (c, h) => [h * 0.5, c, h, c]]],
+      bed:    [['ball', 'crown', (c, h) => [h * 0.4, c, h, c]]],
+      tub:    [['pot', 'pot', (c, h) => [0, 0.7, 0.6, 0.7]], ['ball', 'crown', (c, h) => [0.6 + h * 0.4, c, h * 0.8, c]]],
+    };
+    const groups = new Map();        // species|status → [объекты]
+    for (const o of plantObjs) {
+      const key = (o.species || 'X') + '|' + (o.status || 'planned');
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(o);
+    }
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), sc = new THREE.Vector3();
+    for (const [key, list] of groups) {
+      const [code, status] = key.split('|'), sp = SPECIES.get(code) || { kind: 'tree', color: '#6c9a3e', crown: 4, height: 4 };
+      const color = new THREE.Color(sp.color);
+      const crownMat = status === 'done' ? new THREE.MeshStandardMaterial({ color, roughness: 0.9, flatShading: true })
+        : status === 'in_progress' ? new THREE.MeshStandardMaterial({ color, roughness: 0.9, flatShading: true, transparent: true, opacity: 0.8 })
+          : new THREE.MeshStandardMaterial({ color, roughness: 0.9, flatShading: true, transparent: true, opacity: 0.55, depthWrite: false });
+      for (const [geoKey, matKey, fn] of PARTS[sp.kind] || PARTS.tree) {
+        const mat = matKey === 'trunk' ? trunkMat : matKey === 'pot' ? potMat : crownMat;
+        const mesh = new THREE.InstancedMesh(unit[geoKey], mat, list.length);
+        mesh.userData = { ids: list.map((o) => o.id), base: [], plant: true };
+        list.forEach((o, i) => {
+          const c = (Number(o.r) || sp.crown / 2) * 2, h = Number(o.h) || sp.height, [py, sx, sy, sz] = fn(c, h);
+          const g = objectItems.get(o.id);
+          v.set(g.position.x, py, g.position.z); sc.set(sx, sy, sz); m4.compose(v, q, sc);
+          mesh.setMatrixAt(i, m4); mesh.userData.base.push(m4.clone());
+        });
+        mesh.castShadow = true;
+        plantGroup.add(mesh); plantMeshes.push(mesh);
+      }
+    }
+  }
+  const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
+  function applyPlantFilter(ok) {
+    for (const mesh of plantMeshes) {
+      mesh.userData.ids.forEach((id, i) => { const g = objectItems.get(id); mesh.setMatrixAt(i, ok(g.userData) ? mesh.userData.base[i] : ZERO); });
+      mesh.instanceMatrix.needsUpdate = true; mesh.computeBoundingSphere();
+    }
   }
 
   // Забор-призрак: форма видна, цвета нет — его ещё не построили
@@ -521,6 +613,7 @@ export function createScene(container, data, opts = {}) {
     objectItems.forEach((g) => { g.visible = ok(g.userData); });
     pathItems.forEach((g) => { g.visible = ok(g.userData); });
     treeItems.forEach((g) => { g.visible = ok(g.userData); });
+    applyPlantFilter(ok);
     fenceGroup.visible = ok(fenceGroup.userData);
     request();
   }
@@ -662,7 +755,12 @@ export function createScene(container, data, opts = {}) {
       const id = h.object.userData.pick, g = id && objectItems.get(id);
       return g && h.object.parent.visible && !FLAT.includes(g.userData.obj.shape);
     });
-    if (hits.length) return { id: hits[0].object.userData.pick };
+    // Растения: попадание в экземпляр стаи → id растения; берём ближайшее из построек и растений
+    const ph = state.layers.trees ? raycaster.intersectObjects(plantMeshes, false).filter((h) => h.instanceId != null) : [];
+    const best = [...hits.map((h) => ({ dist: h.distance, id: h.object.userData.pick })), ...ph.map((h) => ({ dist: h.distance, id: h.object.userData.ids[h.instanceId] }))]
+      .filter((h) => { const g = objectItems.get(h.id); return g && g.visible; })
+      .sort((a, b) => a.dist - b.dist)[0];
+    if (best) return { id: best.id };
     const gh = raycaster.intersectObject(ground.object, true)[0];
     if (gh) { const [d, y] = fromScene(gh.point.x, gh.point.z); return { ground: { d, y, X: gh.point.x, Z: gh.point.z, inside: insideLot(gh.point.x, gh.point.z) } }; }
     return null;
@@ -712,7 +810,12 @@ export function createScene(container, data, opts = {}) {
       for (const s of [-1, 1]) obstacles.push({ g, hw: Math.max(w, 1.2) / 2, hl: q, ox: 0, oz: s * (opening / 2 + q) });
       continue;
     }
-    if (['flat', 'flat_dashed', 'ring_path', 'ring_sectors', 'ring', 'pavilion'].includes(o.shape)) continue;
+    if (o.category === 'plant') {           // сквозь ствол дерева не пройти, сквозь куст и траву — можно
+      const sp = (data.species || []).find((s) => s.code === o.species);
+      if (sp && ['tree', 'palm', 'banana', 'column'].includes(sp.kind)) obstacles.push({ g, r: 0.35 });
+      continue;
+    }
+    if (['flat', 'flat_dashed', 'ring_path', 'ring_sectors', 'ring', 'pavilion', 'berm_ring', 'disc'].includes(o.shape)) continue;
     if (o.shape !== 'pond' && h < 0.8) continue;
     if (o.shape === 'cylinder') obstacles.push({ g, r });
     else if (o.shape === 'pole') obstacles.push({ g, r: 0.3 });

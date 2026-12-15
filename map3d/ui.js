@@ -7,6 +7,8 @@ const I18N = {
   ru: {
     'm3.loading': 'Загружаю 3D-карту…', 'm3.error': 'Не получилось загрузить карту. Обнови страницу.',
     'm3.score': 'Построено <b>{done}</b> из <b>{total}</b> · <b>{hours}</b> ч труда',
+    'm3.score.plants': 'посажено <b>{done}</b> из <b>{total}</b>',
+    'm3.c.plant': 'Посадка', 'm3.p.crown': 'Ø {d} м (взрослое)', 'm3.p.bloom': 'Цветёт', 'm3.p.fruit': 'Плоды', 'm3.p.fall': 'Осенняя листва',
     'm3.search': 'Найти объект…', 'm3.nothing': 'Ничего не нашлось',
     'm3.cam.road': 'Вид с дороги', 'm3.cam.top': 'Сверху', 'm3.cam.reset': 'Сбросить',
     'm3.night': 'Ночь', 'm3.layers': 'Слои',
@@ -43,6 +45,8 @@ const I18N = {
   en: {
     'm3.loading': 'Loading the 3D map…', 'm3.error': 'The map did not load. Please refresh the page.',
     'm3.score': 'Built <b>{done}</b> of <b>{total}</b> · <b>{hours}</b> hours of work',
+    'm3.score.plants': 'planted <b>{done}</b> of <b>{total}</b>',
+    'm3.c.plant': 'Planting', 'm3.p.crown': 'Ø {d} m (mature)', 'm3.p.bloom': 'Blooms', 'm3.p.fruit': 'Fruit', 'm3.p.fall': 'Fall colour',
     'm3.search': 'Find a place…', 'm3.nothing': 'Nothing found',
     'm3.cam.road': 'From the road', 'm3.cam.top': 'Top', 'm3.cam.reset': 'Reset',
     'm3.night': 'Night', 'm3.layers': 'Layers',
@@ -90,14 +94,16 @@ const nm = (o) => (lang() === 'en' && o.name_en) ? o.name_en : o.name_ru;
 const num = (v) => (Math.round(Number(v) * 10) / 10).toLocaleString(lang() === 'en' ? 'en-US' : 'ru-RU');
 
 async function loadData() {
-  const [z, p, o, tr] = await Promise.all([
+  const [z, p, o, tr, sp] = await Promise.all([
     supabase.from('site_zones').select('*').order('sort'),
     supabase.from('site_paths').select('*'),
     supabase.from('site_objects').select('*').order('d'),
     supabase.from('site_tree_areas').select('*'),
+    supabase.from('site_plant_species').select('*').order('sort'),
   ]);
   for (const r of [z, p, o, tr]) if (r.error) throw r.error;
-  return { zones: z.data, paths: p.data, objects: o.data, trees: tr.data };
+  // Справочник пород необязателен: без него растения рисуются условно
+  return { zones: z.data, paths: p.data, objects: o.data, trees: tr.data, species: sp.error ? [] : sp.data };
 }
 
 function hasWebGL() {
@@ -154,10 +160,12 @@ export async function mount(root, opts = {}) {
 
   // ─── Табло ────────────────────────────────────────────────────────────────
   function renderScore() {
-    const objs = data.objects.filter((o) => o.category !== 'reserve');
+    const objs = data.objects.filter((o) => o.category !== 'reserve' && o.category !== 'plant');
+    const plants = data.objects.filter((o) => o.category === 'plant');
     const done = objs.filter((o) => o.status === 'done').length;
     const hours = data.objects.reduce((s, o) => s + (Number(o.hours) || 0), 0);
-    $('.m3-score').innerHTML = t('m3.score', { done, total: objs.length, hours: num(hours) });
+    $('.m3-score').innerHTML = t('m3.score', { done, total: objs.length, hours: num(hours) }) +
+      (plants.length ? ' · ' + t('m3.score.plants', { done: plants.filter((o) => o.status === 'done').length, total: plants.length }) : '');
   }
 
   // ─── Тексты интерфейса (и при смене языка) ────────────────────────────────
@@ -344,15 +352,30 @@ export async function mount(root, opts = {}) {
   let current = null, currentCell = null, evToken = 0;
   function row(label, value) { return value == null || value === '' ? '' : '<div class="m3-row"><span>' + esc(label) + '</span><span>' + esc(value) + '</span></div>'; }
   function fmtDate(s) { if (!s) return ''; const d = new Date(s + 'T12:00:00'); return d.toLocaleDateString(lang() === 'en' ? 'en-US' : 'ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }); }
+  // Порода: месяцы цветения и плодов полоской на год + «почему здесь» из атласа
+  const MONTHS = { ru: ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'], en: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] };
+  function monthsText(arr) { const m = MONTHS[lang()] || MONTHS.ru; return (arr || []).map((i) => m[i - 1]).join(', '); }
+  function plantInfo(sp) {
+    const bloom = sp.bloom || [], fruit = sp.fruit || [], fall = sp.fall || [], m = MONTHS[lang()] || MONTHS.ru;
+    const strip = (bloom.length || fruit.length || fall.length)
+      ? '<div class="m3-cal">' + m.map((name, i) => {
+          const k = i + 1, cls = fruit.includes(k) ? 'fruit' : bloom.includes(k) ? 'bloom' : fall.includes(k) ? 'fall' : '';
+          return '<span class="' + cls + '" title="' + esc(name) + '">' + esc(name.slice(0, 1)) + '</span>';
+        }).join('') + '</div>' : '';
+    const why = (lang() === 'en' && sp.why_en) ? sp.why_en : sp.why_ru;
+    return row(t('m3.p.bloom'), monthsText(bloom)) + row(t('m3.p.fruit'), monthsText(fruit)) + row(t('m3.p.fall'), monthsText(fall)) +
+      strip + (why ? '<p class="m3-desc">' + esc(why) + '</p>' : '');
+  }
   function openCard(id, keepScroll) {
     const o = data.objects.find((x) => x.id === id); if (!o) return;
     current = id; currentCell = null;
+    const sp = o.category === 'plant' ? (data.species || []).find((s) => s.code === o.species) : null;
     const desc = (lang() === 'en' && o.description_en) ? o.description_en : o.description_ru;
-    const size = o.r ? t('m3.diam', { d: num(o.r * 2) }) : (o.w && o.l ? t('m3.size', { w: num(o.w), l: num(o.l) }) : '');
+    const size = o.r ? t(sp ? 'm3.p.crown' : 'm3.diam', { d: num(o.r * 2) }) : (o.w && o.l ? t('m3.size', { w: num(o.w), l: num(o.l) }) : '');
     const height = o.h ? (o.h_final ? t('m3.h.final', { h: num(o.h), f: num(o.h_final) }) : t('m3.m', { v: num(o.h) })) : '';
     card.innerHTML =
       '<button type="button" class="x" aria-label="×">×</button>' +
-      '<div class="m3-cat">' + esc(t('m3.c.' + o.category)) + '</div>' +
+      '<div class="m3-cat">' + esc(sp ? ((lang() === 'en' && sp.name_en) || sp.name_ru) : t('m3.c.' + o.category)) + '</div>' +
       '<h3>' + esc(nm(o)) + '</h3>' +
       '<span class="m3-chip ' + esc(o.status) + '">' + esc(t('m3.st.' + o.status)) + '</span>' +
       (o.visibility !== 'public' ? '<span class="m3-chip vis">' + esc(t('m3.vis.' + o.visibility)) + '</span>' : '') +
@@ -363,6 +386,7 @@ export async function mount(root, opts = {}) {
       row(t('m3.f.cost'), o.cost_usd ? '$' + Number(o.cost_usd).toLocaleString('en-US') : '') +
       row(t('m3.f.started'), fmtDate(o.date_started)) + row(t('m3.f.done'), fmtDate(o.date_done)) +
       (o.visibility === 'public' ? row(t('m3.f.where'), t('m3.where', { d: num(o.d), y: num(o.y) })) : '') +
+      (sp ? plantInfo(sp) : '') +
       (desc ? '<p class="m3-desc">' + esc(desc) + '</p>' : '') +
       ((o.photos || []).length ? '<div class="m3-photos">' + o.photos.map((u) => /^https:\/\//.test(u) ? '<a href="' + esc(u) + '" target="_blank" rel="noopener"><img src="' + esc(u) + '" alt="" loading="lazy"></a>' : '').join('') + '</div>' : '') +
       '<h4>' + esc(t('m3.history')) + '</h4><div class="m3-events"><div class="m3-empty">…</div></div>' +
