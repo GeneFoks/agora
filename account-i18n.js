@@ -5,11 +5,11 @@
 
   var CONSENT_RU =
     '<h3>Что мы собираем</h3>' +
-    '<p>Имя, email, город, языки и ссылки на твои соцсети. Ответы анкеты агорца: роль в проекте, энергия, ценности, решения и конфликты, общение, навыки, вовлечённость и, если захочешь, культурный слой (соционика, MBTI и т.п.). Результаты теста Big Five и их историю. Если входишь через Google — от Google мы получаем только имя и email.</p>' +
+    '<p>Имя, email, город, языки и ссылки на твои соцсети. Ответы анкеты агорца: роль в проекте, энергия, ценности, решения и конфликты, общение, навыки, вовлечённость и, если захочешь, культурный слой (соционика, MBTI и т.п.). Результаты теста Big Five и их историю. Твой путь в Агоре: какой вклад ты отметил(а), кто его подтвердил, ступень, Telegram, откуда ты узнал(а) об Агоре и кто тебя пригласил. Если входишь через Google — от Google мы получаем только имя и email.</p>' +
     '<h3>Зачем</h3>' +
     '<p>Чтобы подбирать людей в команды под задачи и видеть, как участники растут внутри сообщества. Больше ни для чего.</p>' +
     '<h3>Кто это видит</h3>' +
-    '<p>Ты сам решаешь для каждого блока: <b>всем агорцам</b>, <b>только координаторам</b> или <b>только мне</b>. По умолчанию — только координаторам. Это правило проверяет сама база данных, а не только страница сайта.</p>' +
+    '<p>Ты сам решаешь для каждого блока: <b>всем агорцам</b>, <b>только координаторам</b> или <b>только мне</b>. По умолчанию — только координаторам. Это правило проверяет сама база данных, а не только страница сайта. Твой вклад и ступень видишь ты и организаторы.</p>' +
     '<h3>Чего мы не собираем</h3>' +
     '<p>Здоровье и диагнозы, документы, финансовые данные, точный адрес.</p>' +
     '<h3>Где хранится</h3>' +
@@ -19,11 +19,11 @@
 
   var CONSENT_EN =
     '<h3>What we collect</h3>' +
-    '<p>Your name, email, city, languages and links to your social profiles. Your Agorian questionnaire answers: role in a project, energy, values, decisions and conflict, communication, skills, involvement and, if you choose, the cultural layer (socionics, MBTI, etc.). Your Big Five test results and their history. If you sign in with Google, we receive only your name and email from Google.</p>' +
+    '<p>Your name, email, city, languages and links to your social profiles. Your Agorian questionnaire answers: role in a project, energy, values, decisions and conflict, communication, skills, involvement and, if you choose, the cultural layer (socionics, MBTI, etc.). Your Big Five test results and their history. Your path in AGORA: the contributions you record, who confirmed them, your step, Telegram, how you found AGORA and who invited you. If you sign in with Google, we receive only your name and email from Google.</p>' +
     '<h3>Why</h3>' +
     '<p>To match people into teams for real tasks and to see how members grow inside the community. Nothing else.</p>' +
     '<h3>Who sees it</h3>' +
-    '<p>You choose for each block: <b>all Agorians</b>, <b>coordinators only</b> or <b>only me</b>. The default is coordinators only. The database itself enforces this rule, not just the web page.</p>' +
+    '<p>You choose for each block: <b>all Agorians</b>, <b>coordinators only</b> or <b>only me</b>. The default is coordinators only. The database itself enforces this rule, not just the web page. Your contributions and step are seen by you and the organisers.</p>' +
     '<h3>What we never collect</h3>' +
     '<p>Health or diagnoses, ID documents, financial data, your exact address.</p>' +
     '<h3>Where it is stored</h3>' +

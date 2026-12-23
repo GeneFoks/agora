@@ -4,6 +4,7 @@
 import { supabase, t, lang, esc, pageTitle, requireMember, authErrorText } from './account.js';
 import { L, optName, roleName, valueName, skillName, skillsField, fmtField, textField } from './anketa-view.js';
 import { ipipLine } from './ipip-view.js';
+import { OS_VIEWS, renderOs } from './members-os.js';
 
 const CFG = window.AGORA_ANKETA;
 const IP = window.AGORA_IPIP;
@@ -13,7 +14,9 @@ let me = null;
 let members = [];          // [{ id, profile, answers: {b1: row}, ipip, sysRole }]
 let open = new Set();      // expanded rows
 let msg = '', note = '';
-let view = new URLSearchParams(location.search).get('tab') === 'apps' ? 'apps' : 'members';
+const VIEWS = ['members', 'apps'].concat(OS_VIEWS);
+let view = new URLSearchParams(location.search).get('tab');
+if (VIEWS.indexOf(view) === -1) view = 'members';
 let apps = [];             // applications from /join, newest first
 let appStatus = '';        // status filter on the applications tab
 const F = { q: '', role: '', skill: '', skillLevel: 'can', value: '', factor: '', level: '', land: '', hours: '', day: '' };
@@ -136,7 +139,15 @@ function render() {
   const tabs = '<div class="an-segs mem-tabs">' +
     '<button type="button" class="an-seg' + (view === 'members' ? ' on' : '') + '" data-act="tab" data-v="members">' + esc(tf('mem.tab.members', { n: members.length })) + '</button>' +
     '<button type="button" class="an-seg' + (view === 'apps' ? ' on' : '') + '" data-act="tab" data-v="apps">' + esc(tf('mem.tab.apps', { n: newApps })) + '</button>' +
+    OS_VIEWS.map((v) => '<button type="button" class="an-seg' + (view === v ? ' on' : '') + '" data-act="tab" data-v="' + v + '">' + esc(t('os.tab.' + v)) + '</button>').join('') +
   '</div>';
+  if (OS_VIEWS.indexOf(view) !== -1) {
+    root.innerHTML =
+      '<div class="section-label">' + esc(t('mem.label')) + '</div>' +
+      '<h1>' + esc(t('mem.title')) + '</h1>' + tabs + '<div id="os"></div>';
+    renderOs(view, document.getElementById('os'), me, apps);
+    return;
+  }
   if (view === 'apps') {
     root.innerHTML =
       '<div class="section-label">' + esc(t('mem.label')) + '</div>' +
@@ -210,6 +221,7 @@ function appsHTML() {
       '<div class="cab-ans"><span>' + esc(t('app.format')) + '</span><div>' + esc(t('app.format.' + a.format)) + '</div></div>' +
       '<div class="cab-ans"><span>' + esc(t('app.about')) + '</span><div>' + esc(a.about).replace(/\n/g, '<br>') + '</div></div>' +
       (a.contribution ? '<div class="cab-ans"><span>' + esc(t('app.give')) + '</span><div>' + esc(a.contribution).replace(/\n/g, '<br>') + '</div></div>' : '') +
+      (a.heard || a.src ? '<div class="cab-ans"><span>' + esc(t('os.fn.source')) + '</span><div>' + esc([...new Set([a.heard, a.src].filter(Boolean).map((s) => { const k = 'os.src.' + s; return t(k) === k ? s : t(k); }))].join(', ')) + '</div></div>' : '') +
       '<div class="app-note"><textarea class="an-input" rows="2" maxlength="2000" data-note="' + a.id + '" placeholder="' + esc(t('app.note_ph')) + '">' + esc(a.note || '') + '</textarea>' +
         '<button type="button" class="btn btn-outline" data-act="app-note" data-id="' + a.id + '">' + esc(t('app.save_note')) + '</button>' +
         '<span class="an-note app-saved" data-saved="' + a.id + '"></span></div>' +
@@ -306,7 +318,7 @@ root.addEventListener('click', (e) => {
   if (act === 'tab') {
     view = el.dataset.v; msg = ''; note = '';
     const u = new URL(location.href);
-    if (view === 'apps') u.searchParams.set('tab', 'apps'); else u.searchParams.delete('tab');
+    if (view !== 'members') u.searchParams.set('tab', view); else u.searchParams.delete('tab');
     history.replaceState(null, '', u);
     render();
     return;
@@ -338,7 +350,7 @@ try {
     me = null;
   } else if (me) {
     const appsRes = await supabase.from('applications')
-      .select('id,name,telegram,email,format,about,contribution,lang,user_id,status,note,created_at')
+      .select('*')
       .order('created_at', { ascending: false });
     apps = appsRes.error ? [] : (appsRes.data || []);
     const [pr, an, ip, ro] = await Promise.all([

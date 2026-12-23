@@ -165,6 +165,10 @@
   from = "/members.html"
   to = "/members"
   status = 301
+[[redirects]]
+  from = "/path.html"
+  to = "/path"
+  status = 301
 # Event invite links: /e/<slug> is served by event.html (URL stays /e/<slug>).
 [[redirects]]
   from = "/e/*"

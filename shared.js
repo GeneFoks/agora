@@ -2,6 +2,16 @@
   var p = window.location.pathname.replace(/\/+$/, '').split('/').pop().replace(/\.html$/, '');
   if (p === '' || p === 'index') p = 'home';
 
+  // Откуда человек пришёл (?src= / ?utm_source=) и кто пригласил (?ref=).
+  // Помним первую метку: её забирает заявка /join и новый аккаунт (os.js).
+  try {
+    var q = new URLSearchParams(window.location.search);
+    var src = (q.get('src') || q.get('utm_source') || '').toLowerCase();
+    var ref = (q.get('ref') || '').toUpperCase();
+    if (/^[a-z0-9_-]{1,40}$/.test(src) && !localStorage.getItem('agora_src')) localStorage.setItem('agora_src', src);
+    if (/^[A-Z0-9]{4,12}$/.test(ref) && !localStorage.getItem('agora_ref')) localStorage.setItem('agora_ref', ref);
+  } catch (e) {}
+
   var links = [
     { href: '/',      slug: 'home',  key: 'nav.home' },
     { href: '/manifesto', slug: 'manifesto', key: 'nav.manifesto' },
@@ -24,7 +34,7 @@
     var signed = hasSession();
     var accHref = signed ? '/cabinet' : '/login';
     var accKey = signed ? 'nav.cabinet' : 'nav.login';
-    var accActive = ['cabinet', 'login', 'register', 'consent', 'reset', 'anketa', 'test', 'members'].indexOf(p) !== -1;
+    var accActive = ['cabinet', 'login', 'register', 'consent', 'reset', 'anketa', 'test', 'members', 'path'].indexOf(p) !== -1;
 
     document.getElementById('nav-placeholder').innerHTML =
       '<nav>' +

@@ -2,6 +2,7 @@
 // редактированием, Big Five, история развития, мои данные (экспорт/удаление).
 import { supabase, t, lang, esc, pageTitle, requireMember, authErrorText } from './account.js';
 import { ipipBars, ipipLine } from './ipip-view.js';
+import { rpc, loadBooks, claimOnce, N } from './os.js';
 import { L, optName, roleName, skillName, safeUrl, fmtField } from './anketa-view.js';
 
 const CFG = window.AGORA_ANKETA;
@@ -15,6 +16,7 @@ let tests = [];        // ipip results, newest first
 let growth = [];
 let myEvents = [];     // event registrations with event info
 let photoUrl = null;
+let os = null, books = null; // Agora OS: ступень и вклад (db/015); null — раздел не показываем
 let msg = '';
 let delOpen = false;
 let busy = false;
@@ -61,6 +63,14 @@ function headerHTML() {
     '<div class="cab-meta">' + esc(me.email || '') + ' · ' + esc(t('acc.cab.since')) + ' ' + esc(since) + '</div>' +
     (me.role === 'coordinator' || me.role === 'admin'
       ? '<div class="cab-anketa"><a class="btn btn-earth" href="/members">' + esc(t('mem.open')) + '</a></div>' : '');
+}
+
+function pathHTML() {
+  if (!os) return '';
+  const cur = books.steps.find((s) => s.id === os.step), next = books.steps.find((s) => s.id === os.step + 1);
+  return '<a class="os-card" href="/path"><div class="os-num">' + os.step + '</div><div><div class="an-note">' + esc(t('os.title')) + '</div>' +
+    '<b>' + esc(N(cur)) + '</b>' + (next ? '<div class="an-note">' + esc(tf('os.card.next', { name: N(next), k: Math.min(os.deeds, next.min_deeds), n: next.min_deeds })) + '</div>' : '') +
+    '</div><em>' + esc(t('os.card.open')) + '</em></a>';
 }
 
 function summaryHTML() {
@@ -137,6 +147,7 @@ function growthText(g) {
     case 'skill_learning': return tf('g.skill_learning', { list: list(p.skills) });
     case 'test_taken': return t('g.test_taken');
     case 'anketa_completed': return t('g.anketa_completed');
+    case 'step_changed': return tf('g.step_changed', { name: books ? N(books.steps.find((s) => s.id === p.to)) : p.to });
     case 'note': return g.note || '';
   }
   return g.kind;
@@ -194,12 +205,19 @@ function render() {
     '<div class="section-label">' + esc(t('acc.cab.label')) + '</div>' +
     headerHTML() +
     '<div class="auth-msg' + (msg ? ' show error' : '') + '" role="alert" style="margin-top:14px">' + esc(msg) + '</div>' +
-    summaryHTML() + eventsHTML() + blocksHTML() + bigFiveHTML() + growthHTML() + dataHTML() +
+    pathHTML() + summaryHTML() + eventsHTML() + blocksHTML() + bigFiveHTML() + growthHTML() + dataHTML() +
     '<div style="margin-top:32px;"><button type="button" class="btn btn-outline" data-act="logout">' + esc(t('acc.cab.logout')) + '</button></div>';
   window.scrollTo({ top: y, behavior: 'instant' });
 }
 
 // ─── Data ───────────────────────────────────────────────────────────────────
+async function loadPath() {
+  try {
+    await claimOnce(me.id);
+    [books, os] = await Promise.all([loadBooks(), rpc('agora_os_me')]);
+  } catch (_) { os = null; } // кабинет работает и без Agora OS
+}
+
 async function loadAll() {
   const evRes = await supabase.from('event_registrations')
     .select('status,created_at,events(slug,title_ru,title_en,date_text_ru,date_text_en)')
@@ -220,7 +238,7 @@ async function loadAll() {
   me.photo_url = prof.data ? prof.data.photo_url : null;
   tests = ip.data || [];
   growth = gr.data || [];
-  await loadPhoto();
+  await Promise.all([loadPhoto(), loadPath()]);
 }
 
 async function loadPhoto() {
@@ -265,6 +283,7 @@ async function exportData() {
     questionnaire_answers: ans.data,
     big_five_results: ip.data,
     growth_log: gr.data,
+    path: os,
   };
   const blob = new Blob([JSON.stringify(dump, null, 2)], { type: 'application/json' });
   const a = document.createElement('a');

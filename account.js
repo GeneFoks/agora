@@ -4,7 +4,7 @@ import { supabase, SUPABASE_URL, SUPABASE_KEY } from './supabaseClient.js';
 export { supabase };
 
 // Bump when the consent text changes in a meaningful way.
-export const CONSENT_VERSION = '2026-11-v1';
+export const CONSENT_VERSION = '2026-12-v2';
 
 export const t = (k) => (window.AgoraI18n ? window.AgoraI18n.t(k) : k);
 export const lang = () => (window.AgoraI18n ? window.AgoraI18n.getLang() : 'ru');

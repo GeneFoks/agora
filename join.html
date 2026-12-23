@@ -131,6 +131,21 @@
         <textarea id="jGive" maxlength="3000" rows="3" placeholder="Навыки, проекты, идеи — что ты можешь дать AGORA?" style="width:100%;background:var(--bg);border:1px solid var(--border);border-radius:var(--radius);padding:12px 16px;font-size:15px;color:var(--text);font-family:'Jost',sans-serif;outline:none;resize:vertical;transition:border-color .2s;line-height:1.6;" onfocus="this.style.borderColor='#c4894a'" onblur="this.style.borderColor='rgba(240,235,224,0.08)'"></textarea>
       </div>
 
+      <div>
+        <label style="display:block;font-size:12px;font-weight:500;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:8px;">Откуда узнал об AGORA?</label>
+        <select id="jHeard" style="width:100%;background:var(--bg);border:1px solid var(--border);border-radius:var(--radius);padding:12px 16px;font-size:15px;color:var(--text);font-family:'Jost',sans-serif;outline:none;transition:border-color .2s;" onfocus="this.style.borderColor='#c4894a'" onblur="this.style.borderColor='rgba(240,235,224,0.08)'">
+          <option value="" style="background:#181612;">Выбери вариант...</option>
+          <option value="telegram" style="background:#181612;">Telegram</option>
+          <option value="instagram" style="background:#181612;">Instagram</option>
+          <option value="youtube" style="background:#181612;">YouTube</option>
+          <option value="tiktok" style="background:#181612;">TikTok</option>
+          <option value="friend" style="background:#181612;">От знакомых</option>
+          <option value="search" style="background:#181612;">Нашёл в поиске</option>
+          <option value="event" style="background:#181612;">На встрече</option>
+          <option value="other" style="background:#181612;">Другое</option>
+        </select>
+      </div>
+
       <div id="joinMsg" role="alert" style="display:none;font-size:14px;line-height:1.55;padding:12px 14px;border-radius:var(--radius);background:rgba(196,74,74,.1);border:1px solid rgba(196,74,74,.35);color:var(--text);"></div>
 
       <button type="submit" id="joinBtn" class="btn btn-earth" style="width:100%;justify-content:center;font-size:16px;padding:15px;">
@@ -194,10 +209,16 @@
 
     btn.disabled = true;
     const lang = (window.AgoraI18n && window.AgoraI18n.getLang() === 'en') ? 'en' : 'ru';
-    const { error } = await supabase.from('applications').insert({
+    const row = {
       name: name.slice(0, 120), telegram: tg.slice(0, 64), email: email || null,
       format, about: about.slice(0, 3000), contribution: give ? give.slice(0, 3000) : null, lang,
-    });
+    };
+    let src = null, ref = null;
+    try { src = localStorage.getItem('agora_src'); ref = localStorage.getItem('agora_ref'); } catch (_) {}
+    let { error } = await supabase.from('applications')
+      .insert({ ...row, heard: document.getElementById('jHeard').value || null, src, ref_code: ref });
+    // Колонки источника появляются с db/015. Нет их — заявка всё равно важнее.
+    if (error && /PGRST204|42703|42501/.test(error.code || '')) ({ error } = await supabase.from('applications').insert(row));
     btn.disabled = false;
     if (error) {
       showErr(/too_many/.test(error.message)
