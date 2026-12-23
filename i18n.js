@@ -20,6 +20,7 @@
       'footer.desc': 'AGORA — лаборатория человеческого будущего. Первая земля: Agora-01, Техас. Мы не просим веры. Мы просим внимания.',
       'footer.nav': 'Навигация',
       'footer.contact': 'Контакт',
+      'footer.tower': 'Tower USA: работа на вышках в США',
       'footer.bottom': '© 2026 AGORA Foundation · Texas, USA · Проект в реализации',
       'footer.quote': '«Думай на сто лет. Строй за сто дней. Проверяй каждую неделю.»',
 
@@ -361,6 +362,7 @@
       'footer.desc': 'AGORA is a laboratory of the human future. First land: Agora-01, Texas. We don\'t ask for faith. We ask for attention.',
       'footer.nav': 'Navigation',
       'footer.contact': 'Contact',
+      'footer.tower': 'Tower USA: cell tower jobs in the US',
       'footer.bottom': '© 2026 AGORA Foundation · Texas, USA · Project in progress',
       'footer.quote': '"Think in centuries. Build in a hundred days. Verify every week."',
 

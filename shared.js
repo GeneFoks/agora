@@ -72,6 +72,7 @@
             '<a href="https://gofund.me/41a2c4cc1" target="_blank">GoFundMe</a>' +
             '<a href="https://bestiehere.com/signup?ref=D46EB3DC" target="_blank" data-i18n="nav.app">' + t('nav.app') + '</a>' +
             '<a href="/join" data-i18n="nav.cta">' + t('nav.cta') + '</a>' +
+            '<a href="https://towerusajobs.com/" target="_blank" rel="noopener" data-i18n="footer.tower">' + t('footer.tower') + '</a>' +
           '</div>' +
         '</div>' +
         '<div class="footer-bottom">' +
