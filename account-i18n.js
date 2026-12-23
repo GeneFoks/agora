@@ -5,7 +5,7 @@
 
   var CONSENT_RU =
     '<h3>Что мы собираем</h3>' +
-    '<p>Имя, email, город, языки и ссылки на твои соцсети. Ответы анкеты агорца: роль в проекте, энергия, ценности, решения и конфликты, общение, навыки, вовлечённость и, если захочешь, культурный слой (соционика, MBTI и т.п.). Результаты теста Big Five и их историю. Твой путь в Агоре: какой вклад ты отметил(а), кто его подтвердил, ступень, Telegram, откуда ты узнал(а) об Агоре и кто тебя пригласил. Если входишь через Google — от Google мы получаем только имя и email.</p>' +
+    '<p>Имя, email, город, языки и ссылки на твои соцсети. Ответы анкеты агорца: роль в проекте, энергия, ценности, решения и конфликты, общение, навыки, вовлечённость и, если захочешь, культурный слой (соционика, MBTI и т.п.). Результаты теста Big Five и их историю. Твой путь в Агоре: какой вклад ты отметил(а), кто его подтвердил, ступень, Telegram, откуда ты узнал(а) об Агоре и кто тебя пригласил. Если входишь через Google — от Google мы получаем только имя и email. Если откроешь нашего бота в Telegram, мы сохраним твой номер аккаунта, имя и @username в Telegram. О подписчиках канала сохраняется только номер аккаунта, без имени.</p>' +
     '<h3>Зачем</h3>' +
     '<p>Чтобы подбирать людей в команды под задачи и видеть, как участники растут внутри сообщества. Больше ни для чего.</p>' +
     '<h3>Кто это видит</h3>' +
@@ -19,7 +19,7 @@
 
   var CONSENT_EN =
     '<h3>What we collect</h3>' +
-    '<p>Your name, email, city, languages and links to your social profiles. Your Agorian questionnaire answers: role in a project, energy, values, decisions and conflict, communication, skills, involvement and, if you choose, the cultural layer (socionics, MBTI, etc.). Your Big Five test results and their history. Your path in AGORA: the contributions you record, who confirmed them, your step, Telegram, how you found AGORA and who invited you. If you sign in with Google, we receive only your name and email from Google.</p>' +
+    '<p>Your name, email, city, languages and links to your social profiles. Your Agorian questionnaire answers: role in a project, energy, values, decisions and conflict, communication, skills, involvement and, if you choose, the cultural layer (socionics, MBTI, etc.). Your Big Five test results and their history. Your path in AGORA: the contributions you record, who confirmed them, your step, Telegram, how you found AGORA and who invited you. If you sign in with Google, we receive only your name and email from Google. If you open our Telegram bot, we store your Telegram account number, name and @username. For channel subscribers we store only the account number, without a name.</p>' +
     '<h3>Why</h3>' +
     '<p>To match people into teams for real tasks and to see how members grow inside the community. Nothing else.</p>' +
     '<h3>Who sees it</h3>' +

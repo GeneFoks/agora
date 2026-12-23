@@ -3,7 +3,7 @@ import { esc, t, pageTitle, requireMember } from './account.js';
 import { rpc, osError, loadBooks, claimOnce, tf, N, day, today } from './os.js';
 
 const root = document.getElementById('path');
-let me = null, st = null, B = null, board = [];
+let me = null, st = null, B = null, board = [], tg = null;
 let msg = '', ok = '', busy = false;
 let submitting = null;                       // id дела, которое сдаём
 const draft = { kind: 'task', title: '', details: '', link: '', done_on: today() };
@@ -114,6 +114,14 @@ function inviteHTML() {
     '<button type="button" class="btn btn-outline" data-act="copy">' + esc(t('os.copy')) + '</button></div></section>';
 }
 
+function telegramHTML() {
+  if (!tg) return '';
+  return '<section class="cab-section" id="telegram"><h2>' + esc(t('os.tg')) + '</h2>' +
+    '<p class="os-about">' + esc(tg.linked ? tf('os.tg_on', { name: tg.username ? '@' + tg.username : 'Telegram' }) : t('os.tg_lead')) + '</p>' +
+    (tg.linked ? '<button type="button" class="auth-link" data-act="tg-off">' + esc(t('os.tg_off')) + '</button>'
+      : '<button type="button" class="btn btn-earth" data-act="tg-on">' + esc(t('os.tg_go')) + '</button>') + '</section>';
+}
+
 function profileHTML() {
   return '<section class="cab-section"><h2>' + esc(t('os.track')) + '</h2><p class="os-about">' + esc(t('os.track_lead')) + '</p>' +
     '<form id="profForm" class="os-form"><div class="os-tracks">' + B.tracks.map((x) =>
@@ -127,14 +135,14 @@ function render() {
   const y = window.scrollY;
   root.innerHTML = '<div class="section-label">' + esc(t('os.title')) + '</div>' + headHTML() +
     '<div class="auth-msg' + (msg ? ' show error' : ok ? ' show ok' : '') + '" id="osMsg" role="status" style="margin-top:16px">' + esc(msg || ok) + '</div>' +
-    nextHTML() + boardHTML() + reportHTML() + deedsHTML() + badgesHTML() + inviteHTML() + profileHTML() +
+    nextHTML() + telegramHTML() + boardHTML() + reportHTML() + deedsHTML() + badgesHTML() + inviteHTML() + profileHTML() +
     '<div class="os-foot"><a class="btn btn-outline" href="/cabinet">' + esc(t('os.to_cabinet')) + '</a>' +
     (me.role !== 'member' ? '<a class="btn btn-outline" href="/members?tab=deeds">' + esc(t('os.to_org')) + '</a>' : '') + '</div>';
   window.scrollTo({ top: y, behavior: 'instant' });
 }
 
 async function reload() {
-  [st, board] = await Promise.all([rpc('agora_os_me'), rpc('agora_os_board')]);
+  [st, board, tg] = await Promise.all([rpc('agora_os_me'), rpc('agora_os_board'), rpc('agora_tg_status').catch(() => null)]);
   board = board || [];
 }
 
@@ -154,6 +162,11 @@ root.addEventListener('click', (e) => {
   switch (el.dataset.act) {
     case 'take': run(() => rpc('agora_os_take', { p_task: id }), 'os.ok.taken'); break;
     case 'drop': run(() => rpc('agora_os_drop', { p_id: id })); break;
+    case 'tg-on':
+      el.disabled = true;
+      rpc('agora_tg_link').then((r) => { el.disabled = false; location.href = r.url; }, (err) => { msg = osError(err); render(); });
+      break;
+    case 'tg-off': run(() => rpc('agora_tg_unlink')); break;
     case 'submit-open': submitting = id; render(); break;
     case 'copy':
       navigator.clipboard.writeText(inviteUrl()).then(() => { el.textContent = t('os.copied'); },
@@ -187,6 +200,12 @@ root.addEventListener('submit', (e) => {
       submitting = null;
     }, 'os.ok.sent');
   }
+});
+
+// Вернулся из Telegram — показать, что подключено.
+document.addEventListener('visibilitychange', async () => {
+  if (document.hidden || !tg || tg.linked) return;
+  try { const s = await rpc('agora_tg_status'); if (s.linked) { tg = s; render(); } } catch (err) { /* не страшно */ }
 });
 
 document.addEventListener('agora:lang', render);

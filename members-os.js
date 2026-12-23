@@ -10,7 +10,7 @@ let B = null, status = 'pending', queue = [], people = [], tasks = [], srcFilter
 let msg = '', ok = '';
 let edit = null;            // дело в форме: null → новое
 let addFor = null;          // кому отмечаем вклад
-let apps = [];
+let apps = [], tg = null;
 
 const who = (r) => (r.name ? esc(r.name) : '<i class="an-note">' + esc(t('mem.hidden')) + '</i>');
 const note = () => (msg ? '<div class="auth-msg show error">' + esc(msg) + '</div>' : ok ? '<div class="auth-msg show ok">' + esc(ok) + '</div>' : '');
@@ -53,6 +53,7 @@ function peopleHTML(me) {
   const list = inSrc.filter((p) => !stage || stage[1](p));
   return '<div class="os-funnel">' + (srcFilter ? '' : fRow(t('os.fn.apps'), apps.length)) + STAGES.map(([k, f]) => fRow(t('os.fn.' + k), inSrc.filter(f).length, k)).join('') + '</div>' +
     (noAcc && !srcFilter ? '<p class="an-note">' + esc(tf('os.fn.no_account', { n: noAcc })) + ' <button type="button" class="auth-link" data-act="tab" data-v="apps">' + esc(t('os.fn.open_apps')) + '</button></p>' : '') +
+    (tg && !srcFilter ? '<p class="an-note">' + esc(tf('os.fn.tg', { s: tg.started, l: tg.linked })) + '</p>' : '') +
     '<label class="mem-f" style="max-width:260px;margin:18px 0"><span>' + esc(t('os.fn.source')) + '</span><select class="an-input" data-os="src"><option value="">' + esc(t('mem.f.any')) + '</option>' +
       src.map((s) => '<option value="' + esc(s) + '"' + (s === srcFilter ? ' selected' : '') + '>' + esc(srcName(s)) + ' (' + people.filter((p) => srcOf(p) === s).length + ')</option>').join('') + '</select></label>' +
     (list.length ? list.map((p) => {
@@ -102,7 +103,7 @@ const saveTask = (x, st) => rpc('agora_os_task_save', { p_id: x.id || null, p_ti
 async function load(view) {
   B = await loadBooks();
   if (view === 'deeds') queue = await rpc('agora_os_queue', { p_status: status }) || [];
-  if (view === 'path') people = await rpc('agora_os_people') || [];
+  if (view === 'path') [people, tg] = await Promise.all([rpc('agora_os_people').then((r) => r || []), rpc('agora_os_tg_stats').catch(() => null)]);
   if (view === 'board') {
     const { data, error } = await supabase.from('os_tasks').select('*').order('created_at', { ascending: false });
     if (error) throw error;
