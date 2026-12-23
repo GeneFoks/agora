@@ -60,13 +60,6 @@ export async function googleEnabled() {
   }
 }
 
-export async function signInWithGoogle(next = '/cabinet') {
-  return supabase.auth.signInWithOAuth({
-    provider: 'google',
-    options: { redirectTo: location.origin + next },
-  });
-}
-
 export async function currentUser() {
   const { data } = await supabase.auth.getSession();
   return data.session ? data.session.user : null;
@@ -95,15 +88,65 @@ export async function requireMember() {
   return me;
 }
 
-// Wire up a "Continue with Google" button + its "or" divider.
-export async function setupGoogle(btn, divider, msgEl, next) {
-  if (!btn) return;
-  if (!(await googleEnabled())) return; // stays hidden
-  btn.hidden = false;
-  if (divider) divider.hidden = false;
-  btn.addEventListener('click', async () => {
-    btn.disabled = true;
-    const { error } = await signInWithGoogle(next);
-    if (error) { showMsg(msgEl, authErrorText(error)); btn.disabled = false; }
+// Google sign-in, by Google's own button and One Tap prompt. The browser gets a
+// signed ID token and Supabase checks it, so no client secret exists anywhere.
+// The client ID is public. Empty = the button stays hidden.
+export const GOOGLE_CLIENT_ID = '795766479110-ctvm2it3rg9jl6914ne78uu2tdibqb2k.apps.googleusercontent.com';
+
+function loadGoogle() {
+  return new Promise((resolve, reject) => {
+    if (window.google && window.google.accounts) { resolve(window.google.accounts.id); return; }
+    const s = document.createElement('script');
+    s.src = 'https://accounts.google.com/gsi/client';
+    s.async = true;
+    s.onload = () => resolve(window.google.accounts.id);
+    s.onerror = () => reject(new Error('gsi'));
+    document.head.appendChild(s);
   });
+}
+
+async function makeNonce() {
+  const raw = Array.from(crypto.getRandomValues(new Uint8Array(24)), (b) => b.toString(16).padStart(2, '0')).join('');
+  const sum = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(raw));
+  return { raw, hashed: Array.from(new Uint8Array(sum), (b) => b.toString(16).padStart(2, '0')).join('') };
+}
+
+// Fill `box` with the Google button and show the "or" divider under it.
+// A failure here only hides Google: email and password keep working.
+export async function setupGoogle(box, divider, msgEl, next) {
+  if (!box || !GOOGLE_CLIENT_ID || await currentUser()) return;
+  if (!(await googleEnabled())) return;
+  try {
+    const [gid, nonce] = await Promise.all([loadGoogle(), makeNonce()]);
+    let busy = false;
+    gid.initialize({
+      client_id: GOOGLE_CLIENT_ID,
+      nonce: nonce.hashed,
+      auto_select: false,
+      callback: async ({ credential }) => {
+        if (busy) return;
+        busy = true;
+        showMsg(msgEl, '');
+        const { error } = await supabase.auth.signInWithIdToken({ provider: 'google', token: credential, nonce: nonce.raw });
+        busy = false;
+        if (error) { showMsg(msgEl, authErrorText(error)); return; }
+        location.replace(next);
+      },
+    });
+    box.hidden = false;
+    if (divider) divider.hidden = false;
+    const draw = () => {
+      box.textContent = '';
+      gid.renderButton(box, {
+        type: 'standard', theme: 'outline', size: 'large', text: 'continue_with', shape: 'rectangular',
+        logo_alignment: 'center', width: Math.min(400, Math.max(200, box.clientWidth)), locale: lang(),
+      });
+    };
+    draw();
+    document.addEventListener('agora:lang', draw);
+    gid.prompt();
+  } catch (_) {
+    box.hidden = true;
+    if (divider) divider.hidden = true;
+  }
 }

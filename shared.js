@@ -76,6 +76,7 @@
               return '<a href="' + l.href + '" data-i18n="' + l.key + '">' + t(l.key) + '</a>';
             }).join('') +
             '<a href="/faq">Вопросы и ответы</a>' +
+            '<a href="/privacy">Твои данные · Privacy</a>' +
             '<a href="/en" lang="en">AGORA in English</a>' +
           '</div>' +
           '<div class="footer-col">' +

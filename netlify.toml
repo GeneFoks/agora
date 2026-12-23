@@ -177,6 +177,10 @@
   from = "/faq.html"
   to = "/faq"
   status = 301
+[[redirects]]
+  from = "/privacy.html"
+  to = "/privacy"
+  status = 301
 # Служебные и демо-страницы не для поиска.
 [[headers]]
   for = "/app"
