@@ -1,0 +1,19 @@
+# AGORA Foundation (АГОРА)
+
+> A community and a laboratory for a new format of human settlement. First land: AGORA TEXAS, 14.8 acres (about 6 hectares) in Central Texas, USA, bought on December 14, 2026. Founders: Eugene Sager Rich (Евгений Сейгер Рич) and Gennadii Fokin (Геннадий Фокин). Working language: Russian; English speakers are welcome.
+
+Status on 2026-12-23: land bought; permits not obtained; construction not started. Visits are not open yet. People can take part from anywhere. Support is voluntary and is not an investment; no return is promised.
+
+## Pages
+- [AGORA in English](https://agorafundation.com/en): what it is, status, charter, questions, application form
+- [Главная](https://agorafundation.com/): идея, Хартия строителя, статус проекта
+- [Вопросы и ответы](https://agorafundation.com/faq): как вступить, где земля, что уже есть
+- [Манифест](https://agorafundation.com/manifesto): зачем существует AGORA, первые принципы
+- [Agora-01](https://agorafundation.com/agora-01): первая земля, фазы строительства, статус
+- [Карта земли](https://agorafundation.com/map): план участка и 3D
+- [Журнал стройки](https://agorafundation.com/journal): новости
+- [Участвовать](https://agorafundation.com/join): заявка
+
+## Contact
+- Telegram channel: https://t.me/agorausa
+- Telegram bot: https://t.me/agora_zayavki_bot

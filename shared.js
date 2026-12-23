@@ -44,7 +44,7 @@
             return '<a href="' + l.href + '" class="' + (p === l.slug ? 'active' : '') + '" data-i18n="' + l.key + '">' + t(l.key) + '</a>';
           }).join('') +
           '<a href="' + accHref + '" class="' + (accActive ? 'active' : '') + '" data-i18n="' + accKey + '">' + t(accKey) + '</a>' +
-          '<a href="/join" class="nav-cta" data-i18n="nav.cta">' + t('nav.cta') + '</a>' +
+          '<a href="' + (window.AGORA_PAGE_LANG === 'en' ? '#apply' : '/join') + '" class="nav-cta" data-i18n="nav.cta">' + t('nav.cta') + '</a>' +
           '<div class="lang-switcher">' +
             '<button class="lang-btn' + (lang === 'ru' ? ' active' : '') + '" data-lang="ru" onclick="window.AgoraI18n.setLang(\'ru\')">RU</button>' +
             '<button class="lang-btn' + (lang === 'en' ? ' active' : '') + '" data-lang="en" onclick="window.AgoraI18n.setLang(\'en\')">EN</button>' +
@@ -75,13 +75,16 @@
             links.map(function(l) {
               return '<a href="' + l.href + '" data-i18n="' + l.key + '">' + t(l.key) + '</a>';
             }).join('') +
+            '<a href="/faq">Вопросы и ответы</a>' +
+            '<a href="/en" lang="en">AGORA in English</a>' +
           '</div>' +
           '<div class="footer-col">' +
             '<h4 data-i18n="footer.contact">' + t('footer.contact') + '</h4>' +
             '<a href="https://t.me/agorausa" target="_blank">Telegram: t.me/agorausa</a>' +
+            '<a href="https://t.me/agora_zayavki_bot?start=site" target="_blank" rel="noopener">' + (window.AgoraI18n && window.AgoraI18n.getLang() === 'en' ? 'Telegram bot' : 'Бот участника') + '</a>' +
             '<a href="https://gofund.me/41a2c4cc1" target="_blank">GoFundMe</a>' +
             '<a href="https://bestiehere.com/signup?ref=D46EB3DC" target="_blank" data-i18n="nav.app">' + t('nav.app') + '</a>' +
-            '<a href="/join" data-i18n="nav.cta">' + t('nav.cta') + '</a>' +
+            '<a href="' + (window.AGORA_PAGE_LANG === 'en' ? '#apply' : '/join') + '" data-i18n="nav.cta">' + t('nav.cta') + '</a>' +
             '<a href="https://towerusajobs.com/" target="_blank" rel="noopener" data-i18n="footer.tower">' + t('footer.tower') + '</a>' +
           '</div>' +
         '</div>' +

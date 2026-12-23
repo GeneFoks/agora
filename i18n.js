@@ -690,11 +690,14 @@
   var STORAGE_KEY = 'agora_lang';
 
   function getLang() {
-    return localStorage.getItem(STORAGE_KEY) || 'ru';
+    return window.AGORA_PAGE_LANG || localStorage.getItem(STORAGE_KEY) || 'ru';
   }
 
   function setLang(lang) {
     localStorage.setItem(STORAGE_KEY, lang);
+    // Тексты этих страниц есть только по-русски: английская версия — отдельная страница /en.
+    if (lang === 'en' && !window.AGORA_PAGE_LANG && /^\/(index|about|manifesto|agora-01|journal|join|people|faq)?(\.html)?$/.test(location.pathname)) { location.href = '/en'; return; }
+    if (lang === 'ru' && window.AGORA_PAGE_LANG === 'en') { location.href = '/'; return; }
     applyLang(lang);
     updateSwitcher(lang);
     // Pages that build text in JS re-render on this event.

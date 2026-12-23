@@ -169,6 +169,47 @@
   from = "/path.html"
   to = "/path"
   status = 301
+[[redirects]]
+  from = "/en.html"
+  to = "/en"
+  status = 301
+[[redirects]]
+  from = "/faq.html"
+  to = "/faq"
+  status = 301
+# Служебные и демо-страницы не для поиска.
+[[headers]]
+  for = "/app"
+  [headers.values]
+    X-Robots-Tag = "noindex"
+[[headers]]
+  for = "/platform"
+  [headers.values]
+    X-Robots-Tag = "noindex"
+[[headers]]
+  for = "/cabinet"
+  [headers.values]
+    X-Robots-Tag = "noindex"
+[[headers]]
+  for = "/members"
+  [headers.values]
+    X-Robots-Tag = "noindex"
+[[headers]]
+  for = "/path"
+  [headers.values]
+    X-Robots-Tag = "noindex"
+[[headers]]
+  for = "/anketa"
+  [headers.values]
+    X-Robots-Tag = "noindex"
+[[headers]]
+  for = "/test"
+  [headers.values]
+    X-Robots-Tag = "noindex"
+[[headers]]
+  for = "/reset"
+  [headers.values]
+    X-Robots-Tag = "noindex"
 # Event invite links: /e/<slug> is served by event.html (URL stays /e/<slug>).
 [[redirects]]
   from = "/e/*"
