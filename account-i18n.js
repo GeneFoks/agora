@@ -35,6 +35,8 @@
     ru: {
       'acc.or': 'или',
       'acc.google': 'Продолжить с Google',
+      'acc.google.inapp': 'Чтобы войти через Google, открой эту страницу в Safari или Chrome: меню «…» → «Открыть в браузере». Здесь можно войти по email и паролю.',
+      'acc.err.google': 'Вход через Google не завершился. Нажми «Продолжить с Google» ещё раз.',
       'acc.email': 'Email',
       'acc.password': 'Пароль',
       'acc.name': 'Как тебя зовут',
@@ -270,6 +272,8 @@
     en: {
       'acc.or': 'or',
       'acc.google': 'Continue with Google',
+      'acc.google.inapp': 'To use Google, open this page in Safari or Chrome: “…” menu → “Open in browser”. Email and password work here too.',
+      'acc.err.google': 'Google sign-in did not finish. Tap “Continue with Google” again.',
       'acc.email': 'Email',
       'acc.password': 'Password',
       'acc.name': 'Your name',

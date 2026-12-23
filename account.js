@@ -88,14 +88,55 @@ export async function requireMember() {
   return me;
 }
 
-// Google sign-in, by Google's own button and One Tap prompt. The browser gets a
-// signed ID token and Supabase checks it, so no client secret exists anywhere.
-// The client ID is public. Empty = the button stays hidden.
+// Google sign-in without a client secret. The button sends the whole page to
+// Google and back to /login with a signed ID token in the URL fragment;
+// Supabase checks the token. No popup: in-app browsers (Telegram on iPhone)
+// cannot return an answer from one and stay on a blank page.
+// On computers Google's One Tap prompt is offered as well.
 export const GOOGLE_CLIENT_ID = '795766479110-ctvm2it3rg9jl6914ne78uu2tdibqb2k.apps.googleusercontent.com';
+const GOOGLE_KEY = 'agora_google';
+
+const hex = (buf) => Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('');
+async function makeNonce() {
+  const raw = hex(crypto.getRandomValues(new Uint8Array(24)));
+  return { raw, hashed: hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(raw))) };
+}
+
+async function goToGoogle(next) {
+  const nonce = await makeNonce();
+  const state = hex(crypto.getRandomValues(new Uint8Array(16)));
+  sessionStorage.setItem(GOOGLE_KEY, JSON.stringify({ state, nonce: nonce.raw, next }));
+  location.href = 'https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({
+    client_id: GOOGLE_CLIENT_ID,
+    redirect_uri: location.origin + '/login',
+    response_type: 'id_token',
+    scope: 'openid email profile',
+    nonce: nonce.hashed,
+    state,
+    prompt: 'select_account',
+    hl: lang(),
+  });
+}
+
+// On /login: finish a sign-in that has just come back from Google.
+// Returns true when the page is about to move on.
+export async function finishGoogle(msgEl) {
+  const p = new URLSearchParams(location.hash.slice(1));
+  const token = p.get('id_token');
+  if (!token) return false;
+  history.replaceState(null, '', location.pathname + location.search);
+  let saved = null;
+  try { saved = JSON.parse(sessionStorage.getItem(GOOGLE_KEY)); sessionStorage.removeItem(GOOGLE_KEY); } catch (_) { /* below */ }
+  // The answer must belong to a sign-in started in this very tab.
+  if (!saved || saved.state !== p.get('state')) { showMsg(msgEl, t('acc.err.google')); return false; }
+  const { error } = await supabase.auth.signInWithIdToken({ provider: 'google', token, nonce: saved.nonce });
+  if (error) { showMsg(msgEl, authErrorText(error)); return false; }
+  location.replace(saved.next || '/cabinet');
+  return true;
+}
 
 function loadGoogle() {
   return new Promise((resolve, reject) => {
-    if (window.google && window.google.accounts) { resolve(window.google.accounts.id); return; }
     const s = document.createElement('script');
     s.src = 'https://accounts.google.com/gsi/client';
     s.async = true;
@@ -105,48 +146,38 @@ function loadGoogle() {
   });
 }
 
-async function makeNonce() {
-  const raw = Array.from(crypto.getRandomValues(new Uint8Array(24)), (b) => b.toString(16).padStart(2, '0')).join('');
-  const sum = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(raw));
-  return { raw, hashed: Array.from(new Uint8Array(sum), (b) => b.toString(16).padStart(2, '0')).join('') };
+async function oneTap(msgEl, next) {
+  const [gid, nonce] = await Promise.all([loadGoogle(), makeNonce()]);
+  gid.initialize({
+    client_id: GOOGLE_CLIENT_ID,
+    nonce: nonce.hashed,
+    auto_select: false,
+    callback: async ({ credential }) => {
+      const { error } = await supabase.auth.signInWithIdToken({ provider: 'google', token: credential, nonce: nonce.raw });
+      if (error) { showMsg(msgEl, authErrorText(error)); return; }
+      location.replace(next);
+    },
+  });
+  gid.prompt();
 }
 
-// Fill `box` with the Google button and show the "or" divider under it.
-// A failure here only hides Google: email and password keep working.
-export async function setupGoogle(box, divider, msgEl, next) {
-  if (!box || !GOOGLE_CLIENT_ID || await currentUser()) return;
-  if (!(await googleEnabled())) return;
-  try {
-    const [gid, nonce] = await Promise.all([loadGoogle(), makeNonce()]);
-    let busy = false;
-    gid.initialize({
-      client_id: GOOGLE_CLIENT_ID,
-      nonce: nonce.hashed,
-      auto_select: false,
-      callback: async ({ credential }) => {
-        if (busy) return;
-        busy = true;
-        showMsg(msgEl, '');
-        const { error } = await supabase.auth.signInWithIdToken({ provider: 'google', token: credential, nonce: nonce.raw });
-        busy = false;
-        if (error) { showMsg(msgEl, authErrorText(error)); return; }
-        location.replace(next);
-      },
-    });
-    box.hidden = false;
-    if (divider) divider.hidden = false;
-    const draw = () => {
-      box.textContent = '';
-      gid.renderButton(box, {
-        type: 'standard', theme: 'outline', size: 'large', text: 'continue_with', shape: 'rectangular',
-        logo_alignment: 'center', width: Math.min(400, Math.max(200, box.clientWidth)), locale: lang(),
-      });
-    };
-    draw();
-    document.addEventListener('agora:lang', draw);
-    gid.prompt();
-  } catch (_) {
-    box.hidden = true;
-    if (divider) divider.hidden = true;
+// Show the "Continue with Google" button and the "or" divider under it.
+export async function setupGoogle(btn, divider, msgEl, next) {
+  if (!btn || await currentUser() || !(await googleEnabled())) return;
+  // Google refuses to open inside these apps' own browsers.
+  if (/Instagram|FBAN|FBAV|musical_ly|TikTok|BytedanceWebview/i.test(navigator.userAgent)) {
+    showMsg(msgEl, t('acc.google.inapp'), 'ok');
+    return;
+  }
+  btn.hidden = false;
+  if (divider) divider.hidden = false;
+  btn.addEventListener('click', () => {
+    btn.disabled = true;
+    goToGoogle(next).catch(() => { btn.disabled = false; showMsg(msgEl, t('acc.err.generic')); });
+  });
+  // Back button from Google restores the page with a dead button otherwise.
+  window.addEventListener('pageshow', () => { btn.disabled = false; });
+  if (!/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) && !(navigator.maxTouchPoints > 1 && /Mac/.test(navigator.userAgent))) {
+    oneTap(msgEl, next).catch(() => {});
   }
 }
