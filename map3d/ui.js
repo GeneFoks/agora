@@ -7,6 +7,7 @@ const I18N = {
   ru: {
     'm3.loading': 'Загружаю 3D-карту…', 'm3.error': 'Не получилось загрузить карту. Обнови страницу.',
     'm3.score': 'Построено <b>{done}</b> из <b>{total}</b> · <b>{hours}</b> ч труда',
+    'm3.plan': 'Это план, стройка ещё не началась',
     'm3.score.plants': 'посажено <b>{done}</b> из <b>{total}</b>',
     'm3.c.plant': 'Посадка', 'm3.p.crown': 'Ø {d} м (взрослое)', 'm3.p.bloom': 'Цветёт', 'm3.p.fruit': 'Плоды', 'm3.p.fall': 'Осенняя листва',
     'm3.search': 'Найти объект…', 'm3.nothing': 'Ничего не нашлось',
@@ -45,6 +46,7 @@ const I18N = {
   en: {
     'm3.loading': 'Loading the 3D map…', 'm3.error': 'The map did not load. Please refresh the page.',
     'm3.score': 'Built <b>{done}</b> of <b>{total}</b> · <b>{hours}</b> hours of work',
+    'm3.plan': 'This is a plan, construction has not started yet',
     'm3.score.plants': 'planted <b>{done}</b> of <b>{total}</b>',
     'm3.c.plant': 'Planting', 'm3.p.crown': 'Ø {d} m (mature)', 'm3.p.bloom': 'Blooms', 'm3.p.fruit': 'Fruit', 'm3.p.fall': 'Fall colour',
     'm3.search': 'Find a place…', 'm3.nothing': 'Nothing found',
@@ -123,6 +125,7 @@ export async function mount(root, opts = {}) {
   root.innerHTML =
     '<div class="m3-view"></div>' +
     '<div class="m3-score m3-pill" aria-live="polite"></div>' +
+    '<div class="m3-plan" role="note" hidden></div>' +
     '<div class="m3-cams">' +
       '<button type="button" data-cam="road"></button><button type="button" data-cam="top"></button><button type="button" data-cam="reset"></button><button type="button" data-cam="walk"></button>' +
     '</div>' +
@@ -171,6 +174,7 @@ export async function mount(root, opts = {}) {
     const plants = data.objects.filter((o) => o.category === 'plant');
     const done = objs.filter((o) => o.status === 'done').length;
     const hours = data.objects.reduce((s, o) => s + (Number(o.hours) || 0), 0);
+    planNote();
     $('.m3-score').innerHTML = t('m3.score', { done, total: objs.length, hours: num(hours) }) +
       (plants.length ? ' · ' + t('m3.score.plants', { done: plants.filter((o) => o.status === 'done').length, total: plants.length }) : '');
   }
@@ -196,7 +200,12 @@ export async function mount(root, opts = {}) {
     else if (currentCell) openCell(currentCell.X, currentCell.Z, true);
   }
 
-  function applyFilters() { if (scene3) scene3.applyFilters(); if (svg) svg.apply(state); }
+  // Строка «это план»: видна, пока на карте показано будущее и ни одна стройка не начата
+  function planNote() {
+    const started = data.objects.some((o) => o.status === 'done' || o.status === 'in_progress'), el = $('.m3-plan');
+    el.textContent = t('m3.plan'); el.hidden = started || state.phase < 1 || state.doneOnly;
+  }
+  function applyFilters() { planNote(); if (scene3) scene3.applyFilters(); if (svg) svg.apply(state); }
 
   // ─── Управление ───────────────────────────────────────────────────────────
   root.querySelectorAll('[data-cam]').forEach((b) => b.addEventListener('click', () => {
