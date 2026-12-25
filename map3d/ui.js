@@ -17,7 +17,7 @@ const I18N = {
     'm3.sun.shade': 'круг амфитеатра в тени на {p}%',
     'm3.sun.sum': 'За день круг в тени в среднем на {avg}%, с 11 до 17 — на {hot}%. Больше половины круга в тени: {spans}.',
     'm3.l.zones': 'Зоны', 'm3.l.objects': 'Постройки', 'm3.l.paths': 'Дороги и тропы', 'm3.l.run': 'Беговое кольцо',
-    'm3.l.trees': 'Деревья и изгородь', 'm3.l.nets': 'Сети (кабель, вода)', 'm3.l.labels': 'Подписи',
+    'm3.l.trees': 'Деревья и изгородь', 'm3.l.nets': 'Сети (кабель, вода)', 'm3.l.labels': 'Подписи', 'm3.l.relief': 'Рельеф ×4',
     'm3.ph.0': 'Сейчас', 'm3.ph.1': '2027', 'm3.ph.2': '2029', 'm3.ph.3': '2030+',
     'm3.doneonly': 'Только построенное', 'm3.compass': 'Север — повернуть карту на север',
     'm3.hint': 'Тяни — двигать · два пальца / правая кнопка — вращать · колесо — масштаб',
@@ -30,8 +30,8 @@ const I18N = {
     'm3.history': 'Летопись', 'm3.noevents': 'Пока событий нет — здесь появится история стройки.',
     'm3.share': 'Скопировать ссылку', 'm3.copied': 'Ссылка скопирована',
     'm3.cam.walk': 'Прогуляться', 'm3.walk.exit': '← Выйти из прогулки', 'm3.walk.here': 'Подойти сюда',
-    'm3.walk.hint': 'WASD или стрелки — идти · Shift — бегом · зажми кнопку мыши и веди — поворот · нажми на клетку — узнать о ней',
-    'm3.walk.hint.touch': 'Джойстик — идти · веди пальцем — оглядеться · нажми на клетку — узнать о ней',
+    'm3.walk.hint': 'WASD или стрелки — идти · Shift — бегом · зажми кнопку мыши и веди — поворот · нажми на землю — пойти туда',
+    'm3.walk.hint.touch': 'Джойстик — идти · веди пальцем — оглядеться · нажми на землю — пойти туда',
     'm3.cell.kind': 'Клетка 1×1 м', 'm3.cell.title': 'Сотка {b} · клетка {c}', 'm3.cell.block': 'Сотка 10×10 м',
     'm3.cell.area': 'Площадь', 'm3.cell.m2': '1 м²', 'm3.cell.survey': 'Метры по межеванию', 'm3.cell.xy': 'x {x} · y {y}',
     'm3.cell.gps': 'GPS', 'm3.cell.here': 'Что здесь', 'm3.cell.free': 'Свободная земля — пока здесь ничего не запланировано.',
@@ -55,7 +55,7 @@ const I18N = {
     'm3.sun.shade': 'the amphitheatre circle is {p}% in shade',
     'm3.sun.sum': 'Over the day the circle is {avg}% in shade on average, {hot}% from 11 to 17. More than half in shade: {spans}.',
     'm3.l.zones': 'Zones', 'm3.l.objects': 'Buildings', 'm3.l.paths': 'Roads and paths', 'm3.l.run': 'Running loop',
-    'm3.l.trees': 'Trees and hedge', 'm3.l.nets': 'Utilities (power, water)', 'm3.l.labels': 'Labels',
+    'm3.l.trees': 'Trees and hedge', 'm3.l.nets': 'Utilities (power, water)', 'm3.l.labels': 'Labels', 'm3.l.relief': 'Relief ×4',
     'm3.ph.0': 'Now', 'm3.ph.1': '2027', 'm3.ph.2': '2029', 'm3.ph.3': '2030+',
     'm3.doneonly': 'Built only', 'm3.compass': 'North — turn the map to face north',
     'm3.hint': 'Drag to move · two fingers / right button to rotate · wheel to zoom',
@@ -68,8 +68,8 @@ const I18N = {
     'm3.history': 'History', 'm3.noevents': 'No events yet — the building story will appear here.',
     'm3.share': 'Copy link', 'm3.copied': 'Link copied',
     'm3.cam.walk': 'Take a walk', 'm3.walk.exit': '← Leave the walk', 'm3.walk.here': 'Walk up to it',
-    'm3.walk.hint': 'WASD or arrows to walk · Shift to run · hold the mouse button and move to turn · click a cell to learn about it',
-    'm3.walk.hint.touch': 'Joystick to walk · drag to look around · tap a cell to learn about it',
+    'm3.walk.hint': 'WASD or arrows to walk · Shift to run · hold the mouse button and move to turn · click the ground to go there',
+    'm3.walk.hint.touch': 'Joystick to walk · drag to look around · tap the ground to go there',
     'm3.cell.kind': '1×1 m cell', 'm3.cell.title': 'Block {b} · cell {c}', 'm3.cell.block': '10×10 m block',
     'm3.cell.area': 'Area', 'm3.cell.m2': '1 m²', 'm3.cell.survey': 'Survey metres', 'm3.cell.xy': 'x {x} · y {y}',
     'm3.cell.gps': 'GPS', 'm3.cell.here': 'What is here', 'm3.cell.free': 'Open land — nothing planned here yet.',
@@ -141,7 +141,7 @@ export async function mount(root, opts = {}) {
   const $ = (s) => root.querySelector(s);
   const view = $('.m3-view'), card = $('.m3-card');
 
-  const LAYERS = ['zones', 'objects', 'paths', 'run', 'trees', 'nets', 'labels'];
+  const LAYERS = ['zones', 'objects', 'paths', 'run', 'trees', 'nets', 'labels', 'relief'];
   const TOUCH = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
   let walking = false;
   const sunState = { on: false, day: 'summer', minutes: 480 };
@@ -151,12 +151,19 @@ export async function mount(root, opts = {}) {
   if (hasWebGL() && !opts.forceSvg) {
     try {
       const { createScene } = await import('/map3d/viewer.js');
-      scene3 = createScene(view, data, { onWalk: (on) => onWalk(on) });
-    } catch (e) { console.error('3D failed, falling back to SVG', e); scene3 = null; }
+      scene3 = await createScene(view, data, { onWalk: (on) => onWalk(on) });
+    } catch (e) {
+      // Новая графика не запустилась (старый браузер) — прежняя карта, а если и она не смогла — схема
+      console.error('3D failed, trying the classic viewer', e); view.innerHTML = '';
+      try {
+        const { createScene } = await import('/map3d/viewer-classic.js');
+        scene3 = createScene(view, data, { onWalk: (on) => onWalk(on) });
+      } catch (e2) { console.error('3D failed, falling back to SVG', e2); view.innerHTML = ''; scene3 = null; }
+    }
   }
   const svg = scene3 ? null : drawSvg(view, data, (id) => openCard(id));
   if (!scene3) { $('.m3-cams').style.display = 'none'; $('.m3-compass').style.display = 'none'; $('.m3-night-btn').style.display = 'none'; $('.m3-sun-btn').style.display = 'none'; }
-  const state = scene3 ? scene3.state : { phase: 3, doneOnly: false, layers: Object.fromEntries(LAYERS.map((k) => [k, k !== 'nets'])) };
+  const state = scene3 ? scene3.state : { phase: 3, doneOnly: false, layers: Object.fromEntries(LAYERS.map((k) => [k, k !== 'nets' && k !== 'relief'])) };
 
   // ─── Табло ────────────────────────────────────────────────────────────────
   function renderScore() {
@@ -333,6 +340,7 @@ export async function mount(root, opts = {}) {
       if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6) return;
       const hit = scene3.pick(e.clientX, e.clientY);
       if (hit && hit.id) { openCard(hit.id); scene3.select(hit.id); }
+      else if (scene3.walking) { closeCard(); if (hit && hit.ground) scene3.walkToPoint(hit.ground.X, hit.ground.Z); }
       else if (hit && hit.ground && hit.ground.inside) openCell(hit.ground.X, hit.ground.Z);
       else closeCard();
       if (opts.onGroundClick && hit && hit.ground) opts.onGroundClick(hit.ground);
@@ -449,7 +457,7 @@ export async function mount(root, opts = {}) {
         ? here.map((o) => '<div class="m3-ev"><a href="#" data-obj="' + esc(o.id) + '">' + esc(nm(o)) + '</a> <small>· ' + esc(t('m3.st.' + o.status)) + '</small></div>').join('')
         : '<div class="m3-empty">' + esc(t(zone && zone.no_build ? 'm3.cell.nobuild' : 'm3.cell.free')) + '</div>') +
       '<p class="m3-desc">' + esc(t('m3.cell.soon')) + '</p>' +
-      '<div class="m3-share">' + (scene3 && scene3.walking ? '<button type="button" class="m3-go">' + esc(t('m3.cell.go')) + '</button>' : '') + '</div>';
+      '<div class="m3-share">' + (scene3 ? '<button type="button" class="m3-go">' + esc(t('m3.cell.go')) + '</button>' : '') + '</div>';
     card.classList.add('open');
     if (!keepScroll) card.scrollTop = 0;
     card.querySelector('.x').addEventListener('click', closeCard);

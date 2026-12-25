@@ -141,3 +141,12 @@ body.m3-embed .m3 { height: 100vh; border: 0; border-radius: 0; }
   body.m3-embed .m3 { height: 100vh; }
   .m3.walking .m3-score { display: none; }
 }
+
+.m3-bar progress { width: 200px; accent-color: #c4894a; }
+.m3-bar { background: #cfe0ea; z-index: 2; }
+/* names sit on real grass now: light text on a dark plate */
+.m3 .m3-label { color: #fbf5e6; background: rgba(16, 20, 12, .66); box-shadow: none; }
+.m3 .m3-label.zone, .m3.night .m3-label.zone { color: #fff; background: rgba(16, 20, 12, .5); font-size: 12px; font-weight: 500; text-shadow: none; }
+.m3 .m3-compass { border-radius: 50%; }
+.m3.walking .m3-hint { width: max-content; }
+@media (max-width: 560px) { .m3 .m3-label, .m3 .m3-label.zone { font-size: 11px; } }
